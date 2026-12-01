@@ -47,6 +47,8 @@ PLACAS = {
     # Stick final (llegó el 30-11-2026): cableado como la P1 (CS 5, SCK 6, MISO 7, MOSI 10).
     # Reemplaza a la P2 como adulto: no usar las dos a la vez (las dos se anunciarían «Epu - adulto»).
     'ac276e834208': {'nombre': 'Final', 'rol': 'A', 'ejes': EJES_DE_CANTO},
+    # Segundo stick final (30-11-2026): mismo cableado; niño. Reemplaza a la P1.
+    'e072a11c9aa8': {'nombre': 'Final niño', 'rol': 'B', 'ejes': EJES_DE_CANTO},
 }
 ROL_POR_DEFECTO = 'A'            # placa nueva que no está en PLACAS
 
