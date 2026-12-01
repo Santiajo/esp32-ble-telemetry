@@ -68,6 +68,7 @@ SDA_PIN = 6
 SCL_PIN = 7
 LED_PIN = 21                     # D6: LED del stick (igual en P1 y P2)
 LED_ACTIVE_LOW = False
+CPU_HZ = 80_000_000              # arranque suave: a 80 MHz (no 160) el pico al encender la radio es menor
 SELFTEST_MS = 3000               # autodiagnóstico al arrancar; 0 lo salta
 RATE_HZ = 100
 BATCH_SAMPLES = 3                # muestras por paquete BLE (3 líneas caben con MTU 185)
@@ -547,6 +548,15 @@ def main():
     if SELFTEST_MS:
         selftest(imu, SELFTEST_MS)
     bitacora('autodiagnostico ok · antes de encender la radio')
+    # Arranque suave (30-11-2026): a batería la placa se quedaba sin alimentación justo al
+    # encender la radio. Se baja la velocidad del procesador y se espera a que todo esté
+    # quieto antes, para achicar el pico de corriente.
+    try:
+        machine.freq(CPU_HZ)
+    except Exception:
+        pass
+    time.sleep_ms(300)
+    bitacora('cpu %d MHz' % (machine.freq() // 1_000_000))
     stick = StickBLE(DEVICE_NAME)
     bitacora('ble anunciando')
     luz = Luz(led)
