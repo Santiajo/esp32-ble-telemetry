@@ -77,6 +77,36 @@ STATS_MS = 2000                  # resumen por la consola cada 2 s, con teléfon
 DEBUG_PRINT_HZ = 5               # impresión en consola cuando no hay teléfono conectado
 ACC_LSB_PER_G = 4096
 
+# ---------------- Consola ----------------
+# Sin un computador leyendo el USB, la salida se llena y el siguiente print bloquea el
+# programa para siempre (a batería el stick quedaba trabado tras «sensor ok», 30-11-2026).
+# Por eso solo se imprime si hay un host USB: su marca de inicio de trama (SOF) llega cada
+# 1 ms y hace avanzar este contador del USB Serial/JTAG del ESP32-C3.
+_USB_SOF_REG = const(0x60043024)  # USB_SERIAL_JTAG_FRAM_NUM_REG, bits 10:0
+_usb_revisado = 0
+_usb_ok = True
+
+
+def usb_conectado():
+    global _usb_revisado, _usb_ok
+    ahora = time.ticks_ms()
+    if _usb_revisado and time.ticks_diff(ahora, _usb_revisado) < 1000:
+        return _usb_ok
+    try:
+        antes = machine.mem32[_USB_SOF_REG] & 0x7FF
+        time.sleep_us(1500)
+        _usb_ok = (machine.mem32[_USB_SOF_REG] & 0x7FF) != antes
+    except Exception:
+        _usb_ok = True
+    _usb_revisado = ahora or 1
+    return _usb_ok
+
+
+def log(*args, **kwargs):
+    if usb_conectado():
+        print(*args, **kwargs)
+
+
 # ---------------- ICM-42688-P (banco 0) ----------------
 _DEVICE_CONFIG = const(0x11)
 _INT_STATUS = const(0x2D)
@@ -183,19 +213,19 @@ def open_bus():
                 if who == _ICM_ID:
                     break
                 time.sleep_ms(50)
-            print('[SPI] WHO_AM_I = 0x%02X (CS %d, SCK %d, MISO %d, MOSI %d)' % (who, cs, sck, miso, mosi))
+            log('[SPI] WHO_AM_I = 0x%02X (CS %d, SCK %d, MISO %d, MOSI %d)' % (who, cs, sck, miso, mosi))
             if who == _ICM_ID:
                 return bus
             spi.deinit()
         return None
     i2c = I2C(0, scl=Pin(SCL_PIN), sda=Pin(SDA_PIN), freq=400_000)
     found = i2c.scan()
-    print('[I2C] detectado:', [hex(d) for d in found])
+    log('[I2C] detectado:', [hex(d) for d in found])
     for addr in (0x68, 0x69):   # 0x69 si AP_AD0 está a 3V3
         if addr in found:
             bus = BusI2C(i2c, addr)
             who = bus.read1(_WHO_AM_I)
-            print('[I2C] 0x%02X WHO_AM_I = 0x%02X' % (addr, who))
+            log('[I2C] 0x%02X WHO_AM_I = 0x%02X' % (addr, who))
             if who == _ICM_ID:
                 return bus
     return None
@@ -204,7 +234,7 @@ def open_bus():
 def selftest(imu, ms):
     """Con el stick quieto: tiempo de lectura, ritmo y ruido. Mismas métricas que tools/trace_stats.py.
     Suma en marcha (sin guardar las muestras) para no quedarse sin memoria."""
-    print('[DIAG] Dejen el stick quieto %d s...' % (ms // 1000))
+    log('[DIAG] Dejen el stick quieto %d s...' % (ms // 1000))
     n = 0
     s = [0.0] * 6
     s2 = [0.0] * 6
@@ -231,12 +261,12 @@ def selftest(imu, ms):
             s2[k] += r[k] * r[k]
         gsum += math.sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2])
     if n < 10:
-        print('[DIAG] ERROR: solo %d lecturas' % n)
+        log('[DIAG] ERROR: solo %d lecturas' % n)
         return
     sd = [math.sqrt(max(0, s2[k] / n - (s[k] / n) ** 2)) for k in range(6)]
-    print('[DIAG] bus %s · lectura media %d us, peor %d us · %.1f lecturas/s'
+    log('[DIAG] bus %s · lectura media %d us, peor %d us · %.1f lecturas/s'
           % (imu.bus.name(), total_us // n, worst_us, n * 1000 / ms))
-    print('[DIAG] ruido acel %s mg · ruido giro %s °/s · sesgo giro %s °/s · |g| %.3f'
+    log('[DIAG] ruido acel %s mg · ruido giro %s °/s · sesgo giro %s °/s · |g| %.3f'
           % ('/'.join('%.2f' % (sd[k] / ACC_LSB_PER_G * 1000) for k in (0, 1, 2)),
              '/'.join('%.3f' % (sd[k] / 32.8) for k in (3, 4, 5)),
              '/'.join('%+.2f' % (s[k] / n / 32.8) for k in (3, 4, 5)), gsum / n / ACC_LSB_PER_G))
@@ -287,14 +317,14 @@ class StickBLE:
 
     def _advertise(self):
         self._ble.gap_advertise(100_000, adv_data=self._adv, resp_data=self._resp)
-        print('[BLE] Anunciando como', self.name)
+        log('[BLE] Anunciando como', self.name)
 
     def _irq(self, event, data):
         if event == _IRQ_CENTRAL_CONNECT:
             self.conn = data[0]
             self.mtu = 23
             self._rxbuf = b''
-            print('[BLE] Teléfono conectado')
+            log('[BLE] Teléfono conectado')
             if self.on_connect:
                 self.on_connect(True)
         elif event == _IRQ_GATTS_WRITE:
@@ -310,11 +340,11 @@ class StickBLE:
             self.conn = None
             if self.on_connect:
                 self.on_connect(False)
-            print('[BLE] Teléfono desconectado. Re-anunciando...')
+            log('[BLE] Teléfono desconectado. Re-anunciando...')
             self._advertise()   # si no, tras una caída el stick queda invisible hasta reiniciarlo
         elif event == _IRQ_MTU_EXCHANGED:
             self.mtu = data[1]
-            print('[BLE] MTU negociado:', self.mtu)
+            log('[BLE] MTU negociado:', self.mtu)
 
     @property
     def connected(self):
@@ -410,7 +440,7 @@ class Luz:
             self.saludar()
         elif modo in self.MODOS:
             self.modo = modo
-        print('[LED]', modo)
+        log('[LED]', modo)
 
     def saludar(self):
         self.saludo_hasta = time.ticks_add(time.ticks_ms(), 720)   # 3 destellos de 120 ms
@@ -450,32 +480,61 @@ def tilt_deg(ax, ay, az):
 
 def fail_forever(led, msg):
     while True:
-        print(msg)
+        log(msg)
         for _ in range(10):
             led.set(1); time.sleep_ms(100)
             led.set(0); time.sleep_ms(100)
 
 
+BITACORA = 'bitacora.txt'
+
+
+def bitacora(msg):
+    """Anota en la placa hasta dónde llega el programa (sirve a batería, sin consola).
+    Se lee después por USB. Pasados ~6 KB, la anterior queda en bitacora_vieja.txt."""
+    try:
+        import os
+        try:
+            if os.stat(BITACORA)[6] > 6000:
+                os.rename(BITACORA, 'bitacora_vieja.txt')
+        except OSError:
+            pass
+        with open(BITACORA, 'a') as f:
+            f.write('%d %s\n' % (time.ticks_ms(), msg))
+    except Exception:
+        pass
+
+
 def main():
     led = Led(LED_PIN)
-    print('[PLACA] %s (%s) · rol %s · %s' % (PLACA['nombre'], PLACA_ID, STICK_ROLE, DEVICE_NAME))
+    try:
+        with open(BITACORA) as f:
+            log('[BITACORA] anterior:')
+            for linea in f.read().split(chr(10))[-60:]:
+                log('[BITACORA]', linea)
+    except OSError:
+        pass
+    bitacora('---- arranque · causa %d · usb %d' % (machine.reset_cause(), usb_conectado()))
+    log('[PLACA] %s (%s) · rol %s · %s' % (PLACA['nombre'], PLACA_ID, STICK_ROLE, DEVICE_NAME))
     bus = open_bus()
     # Si el sensor no responde (contacto flojo: el P1 lo tuvo el 18-11), reintenta cada
     # 2 s con la luz parpadeando rápido, en vez de quedarse trabado hasta reiniciar.
     while bus is None:
-        print('ERROR: ICM-42688-P no responde por %s. Revisar pines (arriba en Configuración), VCC->3V3, GND->GND.'
+        log('ERROR: ICM-42688-P no responde por %s. Revisar pines (arriba en Configuración), VCC->3V3, GND->GND.'
               ' Reintento en 2 s.' % BUS.upper())
         for _ in range(10):
             led.set(1); time.sleep_ms(100)
             led.set(0); time.sleep_ms(100)
         bus = open_bus()
+    bitacora('sensor ok')
     imu = ICM42688(bus)
     if not imu.ok:
         fail_forever(led, 'ERROR: el ICM-42688-P no guardó la configuración. Revisar cables (MISO/MOSI) y alimentación.')
-    print('[ICM] OK por', bus.name())
+    log('[ICM] OK por', bus.name())
     if SELFTEST_MS:
         selftest(imu, SELFTEST_MS)
     stick = StickBLE(DEVICE_NAME)
+    bitacora('ble anunciando')
     luz = Luz(led)
     stick.on_line = luz.orden
     stick.on_connect = luz.conexion
@@ -488,8 +547,20 @@ def main():
     max_loop_ms = 0
     reads = 0
     i2c_errors = 0
+    t_vivo = time.ticks_ms()
+    vivos = 0
+    era_conectado = False
+    primer_print = True
+    bitacora('bucle')
 
     while True:
+        if stick.connected != era_conectado:
+            era_conectado = stick.connected
+            bitacora('telefono conectado' if era_conectado else 'telefono desconectado')
+        if time.ticks_diff(time.ticks_ms(), t_vivo) >= (10000 if vivos < 12 else 60000):
+            t_vivo = time.ticks_ms()
+            vivos += 1
+            bitacora('vivo · conectado %d · lecturas ok' % era_conectado)
         # Se lee solo cuando el sensor avisa una muestra nueva: el ritmo lo marca su reloj (100 Hz),
         # sin muestras repetidas ni saltadas por el temporizador del ESP32.
         try:
@@ -518,12 +589,17 @@ def main():
                 if n % debug_every == 0:
                     fwd, side = tilt_deg(ax, ay, az)
                     g = math.sqrt(ax * ax + ay * ay + az * az) / ACC_LSB_PER_G
-                    print('adelante %+6.1f°  lado %+6.1f°  |g| %.2f  ·  %s' % (fwd, side, g, line), end='')
+                    if primer_print:
+                        bitacora('antes del primer print sin telefono')
+                    log('adelante %+6.1f°  lado %+6.1f°  |g| %.2f  ·  %s' % (fwd, side, g, line), end='')
+                    if primer_print:
+                        bitacora('despues del primer print')
+                        primer_print = False
         except OSError:
             i2c_errors_seq += 1
             i2c_errors += 1
             if i2c_errors_seq == 10:
-                print('AVISO: 10 errores I2C seguidos - revisar cables del ICM-42688-P')
+                log('AVISO: 10 errores I2C seguidos - revisar cables del ICM-42688-P')
 
         n += 1
         took = time.ticks_diff(time.ticks_ms(), t_loop)
@@ -531,7 +607,7 @@ def main():
             max_loop_ms = took
         if time.ticks_diff(time.ticks_ms(), t_stats) >= STATS_MS:
             if stick.connected:
-                print('[STATS] lecturas', reads, 'paquetes', stick.packets, 'bytes', stick.bytes_sent, 'rechazados', stick.dropped,
+                log('[STATS] lecturas', reads, 'paquetes', stick.packets, 'bytes', stick.bytes_sent, 'rechazados', stick.dropped,
                       'lentos', stick.slow_sends, 'envio_max_ms', stick.max_send_ms, 'vuelta_max_ms', max_loop_ms,
                       'i2c', i2c_errors, 'mtu', stick.mtu, 'mitad', batch.slow_until is not None)
             t_stats = time.ticks_ms()
