@@ -8,6 +8,7 @@ import '../core/ble/imu_frame_parser.dart';
 import '../../core/ble/ble_constants.dart';
 import '../core/gesture/imu_gesture_reader.dart';
 import '../session/board_session.dart';
+import 'vigia_retraso.dart';
 
 /// Enlace entre un stick BLE real y el tablero (fase 5).
 ///
@@ -41,13 +42,61 @@ class BleStickLink extends ChangeNotifier {
       onLog: onLog,
     );
     controller.onImuSample = (s) {
+      if (_provocar && _conexiones == 1) {
+        // Prueba de EPU-29: en la primera conexión, una cola artificial que atrasa las
+        // muestras cada vez más (desde [_provocarDesdeMs], hasta 600 ms), como la del Samsung.
+        _desde ??= clock();
+        final atraso = ((clock() - _desde! - _provocarDesdeMs) * 0.15).clamp(0, 600).toDouble();
+        if (atraso > 0) {
+          Timer(Duration(milliseconds: atraso.round()), () => _alLlegar(s));
+          return;
+        }
+      }
+      _alLlegar(s);
+    };
+    controller.addListener(_alCambiarConexion);
+  }
+
+  static const bool _provocar = bool.fromEnvironment('EPU_PROVOCAR_RETRASO');
+  static const int _provocarDesdeMs = int.fromEnvironment('EPU_PROVOCAR_DESDE_MS', defaultValue: 5000);
+  int _conexiones = 0;
+  double? _desde;
+
+  void _alLlegar(ImuSample s) {
+    if (_disposed) return;
+    {
       final t = clock();
+      vigia.muestra(s.tMs, t);
+      // Volvieron los datos después de reconectar por retraso.
+      if (_reconectandoHasta != null && controller.conectado) _reconectandoHasta = null;
       reader.addSample(s, t);
       for (final l in List.of(sampleListeners)) {
         l(s, t);
       }
-    };
-    controller.addListener(notifyListeners);
+    }
+  }
+
+  /// Retraso de las muestras de este stick (EPU-29).
+  final VigiaRetraso vigia = VigiaRetraso();
+
+  bool _estabaConectado = false;
+  double? _reconectandoHasta;
+
+  /// Se está reconectando a propósito porque los datos llegaban tarde: el juego no
+  /// debe tomarlo como un stick perdido (hasta 10 s).
+  bool get reconectandoPorRetraso {
+    final hasta = _reconectandoHasta;
+    return hasta != null && clock() < hasta;
+  }
+
+  void _alCambiarConexion() {
+    final ahora = controller.conectado;
+    if (ahora && !_estabaConectado) {
+      vigia.nuevaConexion();
+      _conexiones++;
+    }
+    _estabaConectado = ahora;
+    notifyListeners();
   }
 
   final StickRole role;
@@ -74,10 +123,31 @@ class BleStickLink extends ChangeNotifier {
   /// Conectado y mandando, pero lento: los datos llegan tarde.
   bool get slow => connected && reader.lastSample != null && !silent && reader.sampleRateHz < slowHz;
 
-  /// Mientras esté lento, vuelve a pedir la conexión rápida.
-  void _watchRate() => _watch ??= Timer.periodic(const Duration(seconds: 2), (_) {
-        if (connected && reader.sampleRateHz < 70) unawaited(controller.pedirConexionRapida());
+  /// Mientras esté lento, vuelve a pedir la conexión rápida. Y si los datos llegan
+  /// tarde (aunque lleguen todos), pide la conexión rápida y, si no basta, reconecta
+  /// (EPU-29).
+  void _watchRate() => _watch ??= Timer.periodic(const Duration(milliseconds: 500), (_) {
+        if (!connected || reconectandoPorRetraso) return;
+        if (++_vueltas % 4 == 0 && reader.sampleRateHz < 70) unawaited(controller.pedirConexionRapida());
+        switch (vigia.revisar(clock())) {
+          case AccionRetraso.nada:
+            break;
+          case AccionRetraso.pedirRapida:
+            _avisar('retraso ${vigia.retrasoMs.round()} ms: pido conexión rápida');
+            unawaited(controller.pedirConexionRapida());
+          case AccionRetraso.reconectar:
+            _avisar('retraso sigue alto: reconecto el stick');
+            _reconectandoHasta = clock() + 10000;
+            unawaited(controller.reconectar());
+        }
       });
+  int _vueltas = 0;
+
+  void _avisar(String m) {
+    // ignore: avoid_print
+    print('[EPU] stick ${role == StickRole.adult ? 'adulto' : 'niño'}: $m');
+    controller.onLog?.call(m);
+  }
 
   EstadoConexion get estado => controller.estado;
   bool get connected => controller.conectado;
@@ -127,7 +197,7 @@ class BleStickLink extends ChangeNotifier {
     _watch?.cancel();
     controller.onImuSample = null;
     sampleListeners.clear();
-    controller.removeListener(notifyListeners);
+    controller.removeListener(_alCambiarConexion);
     controller.dispose();
     super.dispose();
   }

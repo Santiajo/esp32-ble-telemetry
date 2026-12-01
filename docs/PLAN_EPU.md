@@ -260,3 +260,10 @@ Joaquín entregó la versión 0.3 de su paquete (`reference/epu_eco_flutter`, co
 - **«Repasar la preparación»** se mantiene como enlace bajo «Jugar» (Joaquín lo había quitado).
 - **Modos para revisar sin sticks:** `--dart-define=EPU_SIMULADO=true` (tiempos de `SimulacionEco`, guarda aparte en `epu_archivo_simulado`) y `EPU_DEMO=true` (archivo lleno de ejemplo, no guarda).
 - Capturas para Joaquín en `entregas/capturas_joaquin/` (con `LEEME.md`). **Falta probar con los sticks** un nivel completo (pasos jugados reales, aviso de pérdida después de los 5 s).
+
+## 12. Retraso del stick (EPU-29) y stick final (30-11-2026, 2.1.0-dev.14)
+
+- **El retraso no era de la placa.** Joaquín vio que en el Samsung S24 Ultra se arreglaba borrando los datos de la app y reiniciando el Bluetooth, y que «saltaba» de stick. Causa probable: con un intervalo de conexión lento, los paquetes se acumulan en la cola del stick; llegan todos (~100 Hz) pero cada vez más tarde. La app solo reaccionaba si llegaban pocos por segundo (< 70 Hz).
+- **Arreglo:** `VigiaRetraso` (`lib/balancin/platform/vigia_retraso.dart`) mide el retraso de cada stick (llegada − `t_ms`, sobre el mínimo de la conexión). Con > 150 ms durante 1,5 s pide la conexión rápida; si a los 4 s sigue, reconecta ese stick (máx. una vez cada 20 s). Mientras reconecta por retraso, el juego no muestra «Se perdió un stick» (`FuenteSticksBle.reconectandoPorRetraso`).
+- **Probado en el moto g34** con `--dart-define=EPU_PROVOCAR_RETRASO=true` (cola artificial que crece hasta 600 ms en la primera conexión; `EPU_PROVOCAR_DESDE_MS` para que empiece en medio de un nivel): detectó 400–460 ms, pidió conexión rápida, reconectó en ~0,5 s y el nivel siguió. **Falta confirmarlo en el S24 Ultra** con el retraso real.
+- **Stick final** (placa `ac276e834208`): mismo cableado que la P1, MicroPython 1.29, firmware del repo (el que usaba el compañero era idéntico). Registrado como **adulto** en `PLACAS`. Autodiagnóstico: 100,7 lecturas/s, ruido 0,8 mg, |g| 1,005. Falta comprobar los ejes con el stick en la mano y los pines del LED y del interruptor (EPU-17, EPU-28).

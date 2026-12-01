@@ -62,6 +62,10 @@ class FuenteSticksBle implements FuenteSticks {
 
   bool conectado(Stick s) => _simulado(s) || hub.isConnected(_rol(s));
 
+  /// El stick se está reconectando a propósito porque sus datos llegaban tarde
+  /// (EPU-29): no es un stick perdido.
+  bool reconectandoPorRetraso(Stick s) => !_simulado(s) && (hub.link(_rol(s))?.reconectandoPorRetraso ?? false);
+
   /// Inclinación actual sin el cero: (derecha +, adelante +).
   ({double x, double y})? _crudo(Stick s) {
     if (_simulado(s)) return (x: 0, y: 0);

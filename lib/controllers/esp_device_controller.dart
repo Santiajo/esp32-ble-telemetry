@@ -130,6 +130,9 @@ class EspDeviceController extends ChangeNotifier {
     return false;
   }
 
+  static const bool _provocarRetraso = bool.fromEnvironment('EPU_PROVOCAR_RETRASO');
+  static final Set<String> _provocadas = {};
+
   /// Intento atómico de conexión GATT, descubrimiento de servicios NUS y subscripción a TX.
   Future<bool> _intentarConexionGatt() async {
     if (_dispositivo == null || _desconexionManual) return false;
@@ -187,6 +190,15 @@ class EspDeviceController extends ChangeNotifier {
           await _dispositivo!.requestConnectionPriority(
             connectionPriorityRequest: ConnectionPriority.high,
           );
+        } catch (_) {}
+      }
+
+      // Solo para probar EPU-29 (`--dart-define=EPU_PROVOCAR_RETRASO=true`): la primera
+      // conexión de cada stick pide un intervalo lento, para que la cola se llene.
+      if (_provocarRetraso && Platform.isAndroid && _provocadas.add(etiqueta)) {
+        try {
+          await _dispositivo!.requestConnectionPriority(connectionPriorityRequest: ConnectionPriority.lowPower);
+          _log('Prueba: conexión lenta pedida para ESP $etiqueta');
         } catch (_) {}
       }
 

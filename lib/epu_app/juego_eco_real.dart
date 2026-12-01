@@ -115,6 +115,12 @@ class JuegoEcoReal implements JuegoEco {
     final ahora = _reloj2();
     for (final s in Stick.values) {
       if (s == Stick.pequeno && _ninoSimulado) continue;
+      // Reconexión a propósito por retraso (EPU-29): se espera a que vuelva.
+      if (fuente is FuenteSticksBle && (fuente as FuenteSticksBle).reconectandoPorRetraso(s)) {
+        _ultima.remove(s);
+        _inicio = ahora;
+        continue;
+      }
       final ultimo = _ultima[s]?.$2 ?? _inicio;
       if (ahora.difference(ultimo) > perdidaTras) return s;
     }

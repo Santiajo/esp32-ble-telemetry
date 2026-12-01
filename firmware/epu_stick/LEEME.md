@@ -6,6 +6,9 @@ Un solo archivo, `main.py`, sirve para los dos sticks. Al arrancar, cada placa s
 |---|---|---|---|
 | **P2** (grande, adulto) | Epu - adulto | CS 5 · SCK 4 · MISO 6 · MOSI 10 | GPIO21 (D6) |
 | **P1** (chico, niño) | Epu - niño | CS 5 · SCK 6 · MISO 7 · MOSI 10 | GPIO21 (D6) |
+| **Final** (adulto, desde el 30-11) | Epu - adulto | CS 5 · SCK 6 · MISO 7 · MOSI 10 | GPIO21 (D6), sin comprobar |
+
+La placa final reemplaza a la P2 como adulto: no usar las dos a la vez, porque las dos se anuncian «Epu - adulto». Igual que la P1, con el programa corriendo no deja que el PC le escriba (ver más abajo).
 
 No hay que editar nada: el firmware detecta cuál de los dos cableados responde. El sensor va con **3V3** y **GND** de la placa.
 

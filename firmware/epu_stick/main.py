@@ -41,6 +41,9 @@ PLACAS = {
     # P1: llegó el 18-11-2026, cableado distinto (SCK 6, MISO 7) pero sensor montado igual:
     # medido en la mano el 18-11-2026 con EJES_DE_CANTO: derecho Z' +1,0, adelante Y' +1,05, derecha X' +0,95.
     'ac276e8148fc': {'nombre': 'P1', 'rol': 'B', 'ejes': EJES_DE_CANTO},
+    # Stick final (llegó el 30-11-2026): cableado como la P1 (CS 5, SCK 6, MISO 7, MOSI 10).
+    # Reemplaza a la P2 como adulto: no usar las dos a la vez (las dos se anunciarían «Epu - adulto»).
+    'ac276e834208': {'nombre': 'Final', 'rol': 'A', 'ejes': EJES_DE_CANTO},
 }
 ROL_POR_DEFECTO = 'A'            # placa nueva que no está en PLACAS
 
