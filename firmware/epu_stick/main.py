@@ -78,33 +78,35 @@ DEBUG_PRINT_HZ = 5               # impresión en consola cuando no hay teléfono
 ACC_LSB_PER_G = 4096
 
 # ---------------- Consola ----------------
-# Sin un computador leyendo el USB, la salida se llena y el siguiente print bloquea el
-# programa para siempre (a batería el stick quedaba trabado tras «sensor ok», 30-11-2026).
-# Por eso solo se imprime si hay un host USB: su marca de inicio de trama (SOF) llega cada
-# 1 ms y hace avanzar este contador del USB Serial/JTAG del ESP32-C3.
-_USB_SOF_REG = const(0x60043024)  # USB_SERIAL_JTAG_FRAM_NUM_REG, bits 10:0
-_usb_revisado = 0
-_usb_ok = True
+# Sin un computador leyendo el USB, print() se queda esperando para siempre cuando se llena
+# el buffer: a batería el stick quedaba trabado al arrancar (30-11-2026). Por eso la consola
+# no usa print: escribe directo en el FIFO del USB Serial/JTAG del ESP32-C3 y, si nadie lo
+# vacía en 2 ms, descarta el resto. Nunca bloquea.
+_USB_EP1 = const(0x60043000)       # USB_SERIAL_JTAG_EP1_REG: un byte al FIFO de salida
+_USB_EP1_CONF = const(0x60043004)  # bit 0 WR_DONE (enviar), bit 1 hay espacio en el FIFO
 
 
-def usb_conectado():
-    global _usb_revisado, _usb_ok
-    ahora = time.ticks_ms()
-    if _usb_revisado and time.ticks_diff(ahora, _usb_revisado) < 1000:
-        return _usb_ok
+def _usb_libre():
+    if machine.mem32[_USB_EP1_CONF] & 2:
+        return True
+    machine.mem32[_USB_EP1_CONF] = 1   # FIFO lleno: se envía lo que hay y se espera al host
+    t = time.ticks_us()
+    while time.ticks_diff(time.ticks_us(), t) < 2000:
+        if machine.mem32[_USB_EP1_CONF] & 2:
+            return True
+    return False
+
+
+def log(*args, sep=' ', end='\n'):
     try:
-        antes = machine.mem32[_USB_SOF_REG] & 0x7FF
-        time.sleep_us(1500)
-        _usb_ok = (machine.mem32[_USB_SOF_REG] & 0x7FF) != antes
+        datos = (sep.join(str(a) for a in args) + end).encode()
+        for b in datos:
+            if not _usb_libre():
+                break
+            machine.mem32[_USB_EP1] = b
+        machine.mem32[_USB_EP1_CONF] = 1
     except Exception:
-        _usb_ok = True
-    _usb_revisado = ahora or 1
-    return _usb_ok
-
-
-def log(*args, **kwargs):
-    if usb_conectado():
-        print(*args, **kwargs)
+        pass
 
 
 # ---------------- ICM-42688-P (banco 0) ----------------
@@ -303,6 +305,7 @@ class StickBLE:
         self._rxbuf = b''
         self._ble = bluetooth.BLE()
         self._ble.active(True)
+        bitacora('radio encendida')
         self._ble.config(gap_name=name)
         try:
             self._ble.config(mtu=185)  # tamaño preferido; el teléfono decide el final
@@ -506,6 +509,15 @@ def bitacora(msg):
 
 
 def main():
+    # Lo primero: anotar el arranque (antes de cualquier salida por la consola).
+    # Motivo del reinicio según el chip (RTC_CNTL_RESET_STATE_REG, bits 5:0):
+    # 1 = encendido, 3 = por software, 12 = por software (CPU), 15 = caída de voltaje (brownout),
+    # 21 = USB. machine.reset_cause() junta encendido y brownout en un mismo número.
+    try:
+        motivo = machine.mem32[0x60008038] & 0x3F
+    except Exception:
+        motivo = -1
+    bitacora('---- arranque · causa %d · motivo chip %d' % (machine.reset_cause(), motivo))
     led = Led(LED_PIN)
     try:
         with open(BITACORA) as f:
@@ -514,7 +526,7 @@ def main():
                 log('[BITACORA]', linea)
     except OSError:
         pass
-    bitacora('---- arranque · causa %d · usb %d' % (machine.reset_cause(), usb_conectado()))
+    bitacora('consola ok')
     log('[PLACA] %s (%s) · rol %s · %s' % (PLACA['nombre'], PLACA_ID, STICK_ROLE, DEVICE_NAME))
     bus = open_bus()
     # Si el sensor no responde (contacto flojo: el P1 lo tuvo el 18-11), reintenta cada
@@ -528,11 +540,13 @@ def main():
         bus = open_bus()
     bitacora('sensor ok')
     imu = ICM42688(bus)
+    bitacora('icm configurado')
     if not imu.ok:
         fail_forever(led, 'ERROR: el ICM-42688-P no guardó la configuración. Revisar cables (MISO/MOSI) y alimentación.')
     log('[ICM] OK por', bus.name())
     if SELFTEST_MS:
         selftest(imu, SELFTEST_MS)
+    bitacora('autodiagnostico ok · antes de encender la radio')
     stick = StickBLE(DEVICE_NAME)
     bitacora('ble anunciando')
     luz = Luz(led)
