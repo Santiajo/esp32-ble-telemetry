@@ -133,6 +133,21 @@ class EspDeviceController extends ChangeNotifier {
   static const bool _provocarRetraso = bool.fromEnvironment('EPU_PROVOCAR_RETRASO');
   static final Set<String> _provocadas = {};
 
+  BluetoothCharacteristic? _charRx;
+
+  /// Manda una línea al stick por el RX del UART (p. ej. `LED,parpadeo`, EPU-17).
+  /// Devuelve `false` si no está conectado o el stick no la aceptó.
+  Future<bool> enviarLinea(String linea) async {
+    final rx = _charRx;
+    if (rx == null || !conectado) return false;
+    try {
+      await rx.write(utf8.encode('$linea\n'), withoutResponse: rx.properties.writeWithoutResponse);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Intento atómico de conexión GATT, descubrimiento de servicios NUS y subscripción a TX.
   Future<bool> _intentarConexionGatt() async {
     if (_dispositivo == null || _desconexionManual) return false;
@@ -157,13 +172,15 @@ class EspDeviceController extends ChangeNotifier {
       // Descubrir servicios GATT
       final services = await _dispositivo!.discoverServices();
       BluetoothCharacteristic? charTx;
+      _charRx = null;
 
       for (final service in services) {
         if (service.uuid == BleConstants.serviceUuid) {
           for (final char in service.characteristics) {
             if (char.uuid == BleConstants.txCharUuid) {
               charTx = char;
-              break;
+            } else if (char.uuid == BleConstants.rxCharUuid) {
+              _charRx = char;
             }
           }
         }

@@ -77,6 +77,18 @@ class FuenteSticksBle implements FuenteSticks {
   @override
   Future<bool> pedirPermisos() => prepararBluetooth();
 
+  @override
+  void luz(Stick stick, LuzStick modo) {
+    if (_simulado(stick)) return;
+    final link = hub.link(_rol(stick));
+    if (link == null) return;
+    unawaited(link.luz(switch (modo) {
+      LuzStick.normal => 'auto',
+      LuzStick.fija => 'fija',
+      LuzStick.parpadeo => 'parpadeo',
+    }));
+  }
+
   static const MethodChannel _sistema = MethodChannel('epu/sistema');
   DateTime? _ultimoAviso;
 
@@ -165,6 +177,20 @@ class FuenteSticksBle implements FuenteSticks {
 
   @override
   Future<void> calibrar() async {
+    // EPU-17: mientras calibra, las dos luces parpadean (como las de la pantalla).
+    for (final s in Stick.values) {
+      luz(s, LuzStick.parpadeo);
+    }
+    try {
+      await _calibrar();
+    } finally {
+      for (final s in Stick.values) {
+        luz(s, LuzStick.normal);
+      }
+    }
+  }
+
+  Future<void> _calibrar() async {
     final inicio = DateTime.now();
     // Espera a que los dos manden inclinación (como mucho 10 s; si no, cero en 0).
     while (Stick.values.any((s) => _crudo(s) == null) &&

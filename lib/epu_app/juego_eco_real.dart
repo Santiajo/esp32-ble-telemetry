@@ -96,6 +96,7 @@ class JuegoEcoReal implements JuegoEco {
       return;
     }
     motor.tick(_t.elapsedMilliseconds.toDouble(), adulto: _vuelco(Stick.grande), nino: _vuelco(Stick.pequeno));
+    _luces();
     if (FuenteSticksBle.registrar && ++_n % 50 == 0) {
       // ignore: avoid_print
       print('[EPU] juego paso ${motor.paso} · elegido ${motor.elegido?.name} · objetivo ${motor.objetivo?.name}'
@@ -130,9 +131,26 @@ class JuegoEcoReal implements JuegoEco {
   @override
   List<String> get pasosJugados => motor.pasosJugados;
 
+  Guia? _parpadeaba;
+  bool _lucesPuestas = false;
+
+  /// EPU-17: la luz del stick que guía parpadea mientras elige, como en la
+  /// pantalla; la del otro queda fija.
+  void _luces() {
+    final p = motor.estado.parpadea;
+    if (_lucesPuestas && p == _parpadeaba) return;
+    _lucesPuestas = true;
+    _parpadeaba = p;
+    fuente.luz(Stick.grande, p == Guia.adulto ? LuzStick.parpadeo : LuzStick.fija);
+    fuente.luz(Stick.pequeno, p == Guia.nino ? LuzStick.parpadeo : LuzStick.fija);
+  }
+
   @override
   void detener() {
     _reloj?.cancel();
+    for (final s in Stick.values) {
+      fuente.luz(s, LuzStick.normal);
+    }
     unawaited(_sub?.cancel());
     unawaited(WakelockPlus.disable().catchError((_) {}));
     unawaited(EpuSonidos.instancia.detener());

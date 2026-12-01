@@ -89,11 +89,26 @@ class BleStickLink extends ChangeNotifier {
     return hasta != null && clock() < hasta;
   }
 
+  /// Modo de la luz del stick que pidió la app (`auto`, `fija`, `apagada`,
+  /// `parpadeo`; EPU-17). Se vuelve a mandar al reconectar.
+  String _luz = 'auto';
+
+  /// Cambia la luz del stick. Si no está conectado, se aplica al conectar.
+  Future<void> luz(String modo) async {
+    if (modo == _luz) return;
+    _luz = modo;
+    await controller.enviarLinea('LED,$modo');
+  }
+
   void _alCambiarConexion() {
     final ahora = controller.conectado;
     if (ahora && !_estabaConectado) {
       vigia.nuevaConexion();
       _conexiones++;
+      // El stick vuelve a «auto» al conectarse (y saluda): se repite lo pedido.
+      if (_luz != 'auto') {
+        Timer(const Duration(milliseconds: 800), () => unawaited(controller.enviarLinea('LED,$_luz')));
+      }
     }
     _estabaConectado = ahora;
     notifyListeners();

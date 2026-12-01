@@ -5,6 +5,7 @@ import '../estado/estado_eco.dart';
 import '../ilustraciones/geometria_mano.dart';
 import '../ilustraciones/manos.dart';
 import '../ilustraciones/preparacion.dart';
+import '../juego/fuente_sticks.dart';
 import '../navegacion/rutas.dart';
 import '../tema/colores.dart';
 import '../tema/textos.dart';
@@ -35,8 +36,23 @@ class _PantallaEcoGuiaState extends State<PantallaEcoGuia> with SingleTickerProv
       duracion: const Duration(milliseconds: 500),
       curva: CurvasEpu.pop);
 
+  // Integración (EPU-17): la luz del stick que guía parpadea, la del otro queda fija.
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final guiaAdulto = NivelEco.de(EpuEstado.leer(context).nivel).guiaAdulto;
+      EpuSticks.fuente.luz(Stick.grande, guiaAdulto ? LuzStick.parpadeo : LuzStick.fija);
+      EpuSticks.fuente.luz(Stick.pequeno, guiaAdulto ? LuzStick.fija : LuzStick.parpadeo);
+    });
+  }
+
   @override
   void dispose() {
+    for (final s in Stick.values) {
+      EpuSticks.fuente.luz(s, LuzStick.normal);
+    }
     _entrada.dispose();
     super.dispose();
   }

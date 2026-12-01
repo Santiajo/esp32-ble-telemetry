@@ -9,6 +9,9 @@ class BleConstants {
   /// UUID de la característica TX (Notificaciones del ESP32 a la App)
   static final Guid txCharUuid = Guid('6e400003-b5a3-f393-e0a9-e50e24dcca9e');
 
+  /// UUID de la característica RX (de la App al ESP32): órdenes para la luz (EPU-17)
+  static final Guid rxCharUuid = Guid('6e400002-b5a3-f393-e0a9-e50e24dcca9e');
+
   /// Prefijo general esperado en los nombres BLE de los ESP32
   static const String prefixName = 'ESP32';
 

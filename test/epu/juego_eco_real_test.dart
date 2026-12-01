@@ -11,6 +11,9 @@ class _Fuente extends FuenteSticksSimulada {
   @override
   Stream<LecturaStick> get lecturas => ctrl.stream;
   void mandar(Stick s) => ctrl.add(LecturaStick(stick: s, lateral: 0, frontal: 0));
+  final luces = <Stick, LuzStick>{};
+  @override
+  void luz(Stick stick, LuzStick modo) => luces[stick] = modo;
 }
 
 void main() {
@@ -71,5 +74,17 @@ void main() {
       avanzar(100);
     }
     expect(perdidos, [Stick.grande]);
+  });
+
+  test('la luz del stick que guía parpadea mientras elige (EPU-17)', () {
+    fuente
+      ..mandar(Stick.grande)
+      ..mandar(Stick.pequeno);
+    avanzar(20);
+    // Nivel 1: guía el adulto.
+    expect(fuente.luces[Stick.grande], LuzStick.parpadeo);
+    expect(fuente.luces[Stick.pequeno], LuzStick.fija);
+    juego.detener();
+    expect(fuente.luces[Stick.grande], LuzStick.normal);
   });
 }

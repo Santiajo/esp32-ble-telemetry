@@ -10,6 +10,9 @@
 #   - Sin teléfono conectado, imprime 5 veces por segundo la inclinación en grados
 #     (adelante/atrás e izquierda/derecha) y los valores crudos, para la prueba en Thonny.
 #   - Con teléfono conectado, imprime un resumen [STATS] cada 2 s.
+#   - La app maneja la luz con líneas «LED,<modo>» por el RX del UART (EPU-17):
+#     auto (lo de siempre), fija, apagada, parpadeo (cada 0,7 s), saludo (3 destellos).
+#     Al conectarse saluda; al desconectarse vuelve a «auto».
 #   - Al arrancar hace un autodiagnóstico de 3 s con el stick quieto ([DIAG]): tiempo de
 #     lectura del sensor, ritmo real y ruido en reposo. Sirve para comparar con el MPU6050
 #     (docs/PLAN_EPU.md §7) y con tools/trace_stats.py.
@@ -242,6 +245,7 @@ def selftest(imu, ms):
 # ---------------- BLE: Nordic UART Service ----------------
 _IRQ_CENTRAL_CONNECT = const(1)
 _IRQ_CENTRAL_DISCONNECT = const(2)
+_IRQ_GATTS_WRITE = const(3)
 _IRQ_MTU_EXCHANGED = const(21)
 
 _NUS_UUID = bluetooth.UUID('6E400001-B5A3-F393-E0A9-E50E24DCCA9E')
@@ -264,6 +268,9 @@ class StickBLE:
         self.packets = 0
         self.bytes_sent = 0
         self.max_send_ms = 0
+        self.on_line = None      # recibe cada línea que manda la app por el RX
+        self.on_connect = None
+        self._rxbuf = b''
         self._ble = bluetooth.BLE()
         self._ble.active(True)
         self._ble.config(gap_name=name)
@@ -286,9 +293,23 @@ class StickBLE:
         if event == _IRQ_CENTRAL_CONNECT:
             self.conn = data[0]
             self.mtu = 23
+            self._rxbuf = b''
             print('[BLE] Teléfono conectado')
+            if self.on_connect:
+                self.on_connect(True)
+        elif event == _IRQ_GATTS_WRITE:
+            if data[1] == self._rx:
+                self._rxbuf += self._ble.gatts_read(self._rx)
+                while b'\n' in self._rxbuf:
+                    linea, self._rxbuf = self._rxbuf.split(b'\n', 1)
+                    if self.on_line:
+                        self.on_line(linea.decode().strip())
+                if len(self._rxbuf) > 64:
+                    self._rxbuf = b''
         elif event == _IRQ_CENTRAL_DISCONNECT:
             self.conn = None
+            if self.on_connect:
+                self.on_connect(False)
             print('[BLE] Teléfono desconectado. Re-anunciando...')
             self._advertise()   # si no, tras una caída el stick queda invisible hasta reiniciarlo
         elif event == _IRQ_MTU_EXCHANGED:
@@ -370,6 +391,56 @@ class Led:
             self.pin.value((not on) if LED_ACTIVE_LOW else on)
 
 
+class Luz:
+    """Lo que muestra la luz del stick. La app elige el modo (EPU-17); «auto» es lo de
+    siempre: fija con teléfono, parpadeo lento (1 por segundo) esperándolo."""
+    MODOS = ('auto', 'fija', 'apagada', 'parpadeo')
+
+    def __init__(self, led):
+        self.led = led
+        self.modo = 'auto'
+        self.saludo_hasta = None
+
+    def orden(self, linea):
+        partes = linea.split(',')
+        if len(partes) < 2 or partes[0].upper() != 'LED':
+            return
+        modo = partes[1].strip().lower()
+        if modo == 'saludo':
+            self.saludar()
+        elif modo in self.MODOS:
+            self.modo = modo
+        print('[LED]', modo)
+
+    def saludar(self):
+        self.saludo_hasta = time.ticks_add(time.ticks_ms(), 720)   # 3 destellos de 120 ms
+
+    def conexion(self, conectado):
+        self.modo = 'auto'
+        if conectado:
+            self.saludar()
+
+    def actualizar(self, conectado):
+        ahora = time.ticks_ms()
+        if self.saludo_hasta is not None:
+            quedan = time.ticks_diff(self.saludo_hasta, ahora)
+            if quedan > 0:
+                self.led.set((quedan // 120) % 2 == 1)
+                return
+            self.saludo_hasta = None
+        m = self.modo
+        if m == 'auto':
+            m = 'fija' if conectado else 'lento'
+        if m == 'fija':
+            self.led.set(1)
+        elif m == 'apagada':
+            self.led.set(0)
+        elif m == 'parpadeo':
+            self.led.set(ahora // 350 % 2 == 0)      # 0,7 s por ciclo, como la pantalla
+        else:
+            self.led.set(ahora // 500 % 2 == 0)
+
+
 def tilt_deg(ax, ay, az):
     """Inclinación con el stick derecho (ejes ya remapeados): adelante + y derecha +, como la app."""
     fwd = math.degrees(math.atan2(ay, az))
@@ -405,6 +476,9 @@ def main():
     if SELFTEST_MS:
         selftest(imu, SELFTEST_MS)
     stick = StickBLE(DEVICE_NAME)
+    luz = Luz(led)
+    stick.on_line = luz.orden
+    stick.on_connect = luz.conexion
     batch = Batcher(stick)
 
     debug_every = max(1, RATE_HZ // DEBUG_PRINT_HZ)
@@ -432,8 +506,8 @@ def main():
             reads += 1
             line = 'v2,%d,%d,%d,%d,%d,%d,%d\n' % (time.ticks_ms(), ax, ay, az, gx, gy, gz)
 
+            luz.actualizar(stick.connected)
             if stick.connected:
-                led.set(1)
                 data = line.encode()
                 if stick.fits(len(data)):
                     batch.add(data)
@@ -441,7 +515,6 @@ def main():
                     stick.send(data)   # MTU chico: 50 Hz, una línea por paquete
             else:
                 batch.clear()
-                led.set(time.ticks_ms() // 500 % 2)  # parpadeo = esperando teléfono
                 if n % debug_every == 0:
                     fwd, side = tilt_deg(ax, ay, az)
                     g = math.sqrt(ax * ax + ay * ay + az * az) / ACC_LSB_PER_G

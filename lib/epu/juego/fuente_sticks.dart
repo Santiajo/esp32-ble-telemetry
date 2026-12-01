@@ -54,6 +54,22 @@ abstract class FuenteSticks {
   /// Pide los permisos de Bluetooth («Conceder permisos»). Agregado al integrar
   /// en la app (18-11-2026). Devuelve si se concedieron.
   Future<bool> pedirPermisos();
+
+  /// Luz física del stick (EPU-17, integración): la app la usa para mostrar lo
+  /// mismo que la pantalla (quién guía, calibrando). Sin sticks no hace nada.
+  void luz(Stick stick, LuzStick modo);
+}
+
+/// Lo que muestra la luz del stick (EPU-17).
+enum LuzStick {
+  /// Lo de siempre: fija conectado, parpadeo lento esperando el teléfono.
+  normal,
+
+  /// Encendida fija.
+  fija,
+
+  /// Parpadea cada 0,7 s, como la luz en pantalla (quién guía, calibrando).
+  parpadeo,
 }
 
 /// Vuelco de un stick, en grados, respecto de su posición calibrada.
@@ -92,6 +108,9 @@ class FuenteSticksSimulada implements FuenteSticks {
 
   @override
   Future<bool> pedirPermisos() async => true;
+
+  @override
+  void luz(Stick stick, LuzStick modo) {}
 }
 
 /// Dónde se elige la fuente de los sticks.
