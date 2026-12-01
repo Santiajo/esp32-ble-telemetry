@@ -1,14 +1,15 @@
-# Firmware Epu · sticks P1 y P2 (XIAO ESP32-C3 + ICM-42688-P)
+# Firmware Epu · sticks Epu (XIAO ESP32-C3 + ICM-42688-P)
 
-Un solo archivo, `main.py`, sirve para los dos sticks. Al arrancar, cada placa se reconoce sola:
+Un solo archivo, `main.py`, sirve para todos los sticks. Al arrancar, cada placa se reconoce sola:
 
 | Stick | Se anuncia como | Pines del sensor (GPIO) | LED |
 |---|---|---|---|
 | **P2** (grande, adulto) | Epu - adulto | CS 5 · SCK 4 · MISO 6 · MOSI 10 | GPIO21 (D6) |
 | **P1** (chico, niño) | Epu - niño | CS 5 · SCK 6 · MISO 7 · MOSI 10 | GPIO21 (D6) |
-| **Final** (adulto, desde el 30-11) | Epu - adulto | CS 5 · SCK 6 · MISO 7 · MOSI 10 | GPIO21 (D6), sin comprobar |
+| **Final adulto** (placa `ac276e834208`, desde el 30-11) | Epu - adulto | CS 5 · SCK 6 · MISO 7 · MOSI 10 | GPIO21 (D6) |
+| **Final niño** (placa `e072a11c9aa8`, desde el 01-12) | Epu - niño | CS 5 · SCK 6 · MISO 7 · MOSI 10 | GPIO21 (D6) |
 
-La placa final reemplaza a la P2 como adulto: no usar las dos a la vez, porque las dos se anuncian «Epu - adulto». Igual que la P1, con el programa corriendo no deja que el PC le escriba (ver más abajo).
+Los sticks finales reemplazan a la P1 y la P2: no usar un final y uno viejo del mismo rol a la vez, porque se anunciarían con el mismo nombre. Con el programa corriendo, los finales (igual que la P1) no dejan que el PC les escriba: hay que reinstalar MicroPython (ver más abajo).
 
 No hay que editar nada: el firmware detecta cuál de los dos cableados responde. El sensor va con **3V3** y **GND** de la placa.
 
@@ -20,7 +21,7 @@ No hay que editar nada: el firmware detecta cuál de los dos cableados responde.
 4. Abre `main.py` y guárdalo **en la placa** con el nombre `main.py` (Archivo → Guardar como → Dispositivo MicroPython).
 5. Reinicia con **Ctrl+D**.
 
-**El P1 es distinto:** mientras corre un programa, no deja que el PC le escriba, así que Thonny no logra detenerlo ni guardar. En ese caso hay que reinstalar MicroPython y guardar `main.py` enseguida:
+**La P1 y los sticks finales son distintos:** mientras corre un programa, no deja que el PC le escriba, así que Thonny no logra detenerlo ni guardar. En ese caso hay que reinstalar MicroPython y guardar `main.py` enseguida:
 
 1. En **Herramientas → Opciones → Intérprete**, haz clic en **«Instalar o actualizar MicroPython (esptool)»**.
 2. Elige familia **ESP32-C3** y variante **Seeed • XIAO ESP32C3**, versión **1.29.0**, y haz clic en **Instalar**. Si no encuentra la placa, mantén apretado **BOOT** mientras la enchufas.
@@ -31,8 +32,8 @@ No hay que editar nada: el firmware detecta cuál de los dos cableados responde.
 Al reiniciar, la consola de Thonny debería mostrar:
 
 ```
-[PLACA] P1 (ac276e8148fc) · rol B · Epu - niño
-[SPI] WHO_AM_I = 0x00 (CS 5, SCK 4, MISO 6, MOSI 10)     ← cableado del P2: en el P1 da 0x00, es normal
+[PLACA] Final niño (e072a11c9aa8) · rol B · Epu - niño
+[SPI] WHO_AM_I = 0xFF (CS 5, SCK 4, MISO 6, MOSI 10)     ← cableado de la P2: en las otras da 0x00 o 0xFF, es normal
 [SPI] WHO_AM_I = 0x47 (CS 5, SCK 6, MISO 7, MOSI 10)     ← 0x47 = el sensor responde
 [ICM] OK por SPI 1 MHz
 [DIAG] … ruido acel … mg · … |g| 1.00x
@@ -40,7 +41,7 @@ Al reiniciar, la consola de Thonny debería mostrar:
 ```
 
 - **`WHO_AM_I = 0x47`** en la línea de su cableado indica que el sensor responde bien.
-- **0x00 o 0xFF en las dos líneas** indica que el sensor no responde: hay un cable o una soldadura con mal contacto. Es lo que tiene hoy el **P1 (EPU-16)**. El firmware reintenta cada 2 s, así que al arreglar el contacto se recupera solo, sin recargar nada.
+- **0x00 o 0xFF en las dos líneas** indica que el sensor no responde: hay un cable o una soldadura con mal contacto. Es lo que tuvo el **P1 (EPU-16)**. El firmware reintenta cada 2 s, así que al arreglar el contacto se recupera solo, sin recargar nada.
 - **`|g|`** debería quedar cerca de 1,00 con el stick quieto. El ruido del acelerómetro, cerca de 1–2 mg.
 
 Una forma rápida de encontrar el falso contacto: con el stick conectado y la consola abierta, mueve un poco cada cable. Si al tocar uno aparece `0x47` y el stick empieza a anunciarse, ese es el cable.
@@ -51,8 +52,27 @@ Una forma rápida de encontrar el falso contacto: con el stick conectado y la co
 |---|---|
 | Parpadeo rápido (5 por segundo) | No encuentra el sensor; reintenta cada 2 s |
 | Parpadeo lento (1 por segundo) | Sensor OK; espera que el teléfono se conecte |
+| 3 destellos cortos | Se acaba de conectar al teléfono |
 | Fija | Conectado al teléfono y mandando datos |
+| Parpadeo cada 0,7 s, conectado | La app lo pide (EPU-17): es el que guía en «Quién guía» y mientras elige en el juego, o los dos mientras calibran |
+| Encendida fija sin que arranque el programa | El chip está encendido pero no corre `main.py` (al arrancar, GPIO21 es la salida de mensajes del chip) |
 
 ## Para comprobarlo con la app
 
 Con el stick a batería, abre la app Epu en **un solo teléfono** y entra a **«Repasar la preparación» → «Conectar sticks»**. Cada stick acepta un solo teléfono a la vez; si otro teléfono tiene la app abierta, puede tenerlo tomado.
+
+## Bitácora (para pruebas a batería)
+
+A batería no hay consola, así que el firmware anota en la placa (`bitacora.txt`) cada paso del arranque y el motivo de reinicio que da el chip. Para leerla: deja el stick a batería el tiempo de la prueba, después conéctalo al computador y reinícialo con Thonny abierto. Al arrancar imprime la bitácora anterior en líneas `[BITACORA]`:
+
+```
+---- arranque · causa 1 · motivo chip 1
+consola ok · sensor ok · icm configurado
+autodiagnostico ok · antes de encender la radio
+cpu 80 MHz · radio encendida · ble anunciando · bucle
+telefono conectado · vivo · conectado 1 (cada 10 s)
+```
+
+**Motivo chip:** 1 = encendido (se quedó sin alimentación y volvió), 15 = caída de voltaje (brownout), 3 o 12 = reinicio por software o error del programa, 21 = reinicio por USB.
+
+Si la bitácora se corta en un paso y el siguiente arranque dice motivo 1, la placa se quedó sin corriente en ese paso.
