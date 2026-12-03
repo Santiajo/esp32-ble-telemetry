@@ -78,3 +78,17 @@ telefono conectado · vivo · conectado 1 (cada 10 s)
 **Motivo chip:** 1 = encendido (se quedó sin alimentación y volvió), 15 = caída de voltaje (brownout), 3 o 12 = reinicio por software o error del programa, 21 = reinicio por USB.
 
 Si la bitácora se corta en un paso y el siguiente arranque dice motivo 1, la placa se quedó sin corriente en ese paso.
+
+## Interruptor de encendido (sticks finales, EPU-28)
+
+El interruptor está en **GPIO3 (D1)**: cerrado a tierra = encendido, abierto = apagado. Lo maneja el firmware:
+
+- **Apagado:** la luz se apaga, se corta el Bluetooth y la placa se duerme (*deep sleep*, gasta muy poco). Dormida **no aparece por USB**.
+- **Encendido:** la placa despierta, arranca y se conecta sola.
+- Al arrancar con el interruptor en apagado, se duerme de inmediato. Para cargarle algo por USB, ponlo en **encendido**.
+
+La bitácora anota «interruptor apagado · a dormir» cada vez que se duerme. Solo las placas finales tienen interruptor (clave `'switch'` en `PLACAS`); la P1 y la P2 no.
+
+## Rol del stick
+
+Al conectarse, y cada 2 s, el stick le manda a la app `rol,A` (adulto) o `rol,B` (niño). Si la app lo tenía guardado en el otro rol (por ejemplo, porque se rearmó el stick), lo suelta y lo pasa al rol correcto sola, sin volver a vincular.

@@ -13,6 +13,8 @@
 #   - La app maneja la luz con líneas «LED,<modo>» por el RX del UART (EPU-17):
 #     auto (lo de siempre), fija, apagada, parpadeo (cada 0,7 s), saludo (3 destellos).
 #     Al conectarse saluda; al desconectarse vuelve a «auto».
+#   - Manda «rol,A» o «rol,B» al conectarse y cada 2 s: la app suelta al stick si lo tenía
+#     guardado en el otro rol (stick rearmado).
 #   - Al arrancar hace un autodiagnóstico de 3 s con el stick quieto ([DIAG]): tiempo de
 #     lectura del sensor, ritmo real y ruido en reposo. Sirve para comparar con el MPU6050
 #     (docs/PLAN_EPU.md §7) y con tools/trace_stats.py.
@@ -47,8 +49,9 @@ PLACAS = {
     # Sticks finales (30-11 y 01-12-2026): cableado como la P1 (CS 5, SCK 6, MISO 7, MOSI 10).
     # Reemplazan a la P1 y la P2: no usar un final y uno viejo del mismo rol a la vez.
     # 02-12: Simón rearmó los sticks; la placa ac276e834208 pasó a ser la del niño.
-    'ac276e834208': {'nombre': 'Final niño', 'rol': 'B', 'ejes': EJES_DE_CANTO},
-    'e072a11c9aa8': {'nombre': 'Final adulto', 'rol': 'A', 'ejes': EJES_DE_CANTO},
+    # 'switch': pin del interruptor de encendido (solo los finales lo tienen).
+    'ac276e834208': {'nombre': 'Final niño', 'rol': 'B', 'ejes': EJES_DE_CANTO, 'switch': 3},
+    'e072a11c9aa8': {'nombre': 'Final adulto', 'rol': 'A', 'ejes': EJES_DE_CANTO, 'switch': 3},
 }
 ROL_POR_DEFECTO = 'A'            # placa nueva que no está en PLACAS
 
@@ -57,6 +60,8 @@ PLACA = PLACAS.get(PLACA_ID, {'nombre': '¿?', 'rol': ROL_POR_DEFECTO, 'ejes': E
 STICK_ROLE = PLACA['rol']
 DEVICE_NAME = 'Epu - adulto' if STICK_ROLE == 'A' else 'Epu - niño'
 AXES = PLACA['ejes']
+SWITCH_PIN = PLACA.get('switch')
+LINEA_ROL = ('rol,%s\n' % STICK_ROLE).encode()
 
 BUS = 'spi'                      # 'spi' (así están cableados los sticks) o 'i2c'
 # SPI · cableados conocidos (CS, SCK, MISO, MOSI); se usa el primero donde responde el sensor.
@@ -69,6 +74,11 @@ SPI_HZ = 1_000_000               # a 8 MHz también funciona, pero solo ahorra 0
 SDA_PIN = 6
 SCL_PIN = 7
 LED_PIN = 21                     # D6: LED del stick (igual en P1 y P2)
+# Interruptor de encendido (EPU-28, sticks finales): en GPIO3 (D1). Cerrado a tierra =
+# encendido; abierto = apagado (medido el 02-12-2026). Apagado, la placa duerme (deep
+# sleep, gasta muy poco) y despierta al encenderlo. None si el stick no tiene interruptor.
+# SWITCH_PIN se toma de PLACAS (clave 'switch'); las placas viejas no tienen interruptor.
+SWITCH_APAGADO_MS = 300          # el interruptor tiene que quedar apagado este tiempo (rebotes)
 LED_ACTIVE_LOW = False
 CPU_HZ = 80_000_000              # arranque suave: a 80 MHz (no 160) el pico al encender la radio es menor
 SELFTEST_MS = 3000               # autodiagnóstico al arrancar; 0 lo salta
@@ -79,6 +89,7 @@ SLOW_SEND_MS = 50                # enviar un paquete no debería tardar más que
 STATS_MS = 2000                  # resumen por la consola cada 2 s, con teléfono conectado
 DEBUG_PRINT_HZ = 5               # impresión en consola cuando no hay teléfono conectado
 ACC_LSB_PER_G = 4096
+ROL_CADA_MS = 2000               # cada cuánto se repite «rol,A|B» a la app
 
 # ---------------- Consola ----------------
 # Sin un computador leyendo el USB, print() se queda esperando para siempre cuando se llena
@@ -511,6 +522,43 @@ def bitacora(msg):
         pass
 
 
+class Interruptor:
+    """Interruptor de encendido en SWITCH_PIN, cerrado a tierra = encendido."""
+
+    def __init__(self, pin):
+        self.pin = Pin(pin, Pin.IN, Pin.PULL_UP) if pin is not None else None
+        self._apagado_desde = None
+
+    def encendido(self):
+        return self.pin is None or self.pin.value() == 0
+
+    def pide_apagar(self):
+        """True cuando lleva SWITCH_APAGADO_MS seguidos en apagado."""
+        if self.encendido():
+            self._apagado_desde = None
+            return False
+        if self._apagado_desde is None:
+            self._apagado_desde = time.ticks_ms()
+        return time.ticks_diff(time.ticks_ms(), self._apagado_desde) >= SWITCH_APAGADO_MS
+
+
+def dormir(led, stick=None):
+    """Apaga todo y duerme hasta que el interruptor vuelva a encendido (pin a tierra)."""
+    bitacora('interruptor apagado · a dormir')
+    log('[SWITCH] Apagado: a dormir. Enciéndelo para despertar.')
+    led.set(0)
+    if stick is not None:
+        try:
+            stick._ble.active(False)
+        except Exception:
+            pass
+    import esp32
+    p = Pin(SWITCH_PIN, Pin.IN, Pin.PULL_UP, hold=True)   # que el pull-up siga en el sueño
+    esp32.wake_on_gpio((p,), esp32.WAKEUP_ALL_LOW)
+    time.sleep_ms(50)
+    machine.deepsleep()
+
+
 def main():
     # Lo primero: anotar el arranque (antes de cualquier salida por la consola).
     # Motivo del reinicio según el chip (RTC_CNTL_RESET_STATE_REG, bits 5:0):
@@ -522,6 +570,14 @@ def main():
         motivo = -1
     bitacora('---- arranque · causa %d · motivo chip %d' % (machine.reset_cause(), motivo))
     led = Led(LED_PIN)
+    if SWITCH_PIN is not None:
+        try:
+            Pin(SWITCH_PIN, Pin.IN, Pin.PULL_UP, hold=False)   # suelta lo retenido para el sueño
+        except Exception:
+            pass
+    interruptor = Interruptor(SWITCH_PIN)
+    if not interruptor.encendido():
+        dormir(led)
     try:
         with open(BITACORA) as f:
             log('[BITACORA] anterior:')
@@ -577,12 +633,23 @@ def main():
     vivos = 0
     era_conectado = False
     primer_print = True
+    t_rol = time.ticks_ms()
     bitacora('bucle')
 
     while True:
+        if interruptor.pide_apagar():
+            dormir(led, stick)
         if stick.connected != era_conectado:
             era_conectado = stick.connected
             bitacora('telefono conectado' if era_conectado else 'telefono desconectado')
+            t_rol = time.ticks_add(time.ticks_ms(), -ROL_CADA_MS + 500)   # el rol, al medio segundo
+        # El rol, cada 2 s, para que la app no lo deduzca de una MAC guardada (02-12-2026).
+        if stick.connected and time.ticks_diff(time.ticks_ms(), t_rol) >= ROL_CADA_MS:
+            t_rol = time.ticks_ms()
+            if stick.fits(len(LINEA_ROL)):
+                batch.add(LINEA_ROL)
+            else:
+                stick.send(LINEA_ROL)
         if time.ticks_diff(time.ticks_ms(), t_vivo) >= (10000 if vivos < 12 else 60000):
             t_vivo = time.ticks_ms()
             vivos += 1

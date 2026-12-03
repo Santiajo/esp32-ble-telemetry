@@ -93,6 +93,15 @@ class StickHub extends ChangeNotifier {
   BleStickLink _create(StickRole role) {
     final l = BleStickLink(role: role, clock: clock);
     l.addListener(() => _onLinkChanged(role));
+    // El stick dijo que es del otro rol (se rearmó): lo toma el enlace de ese rol,
+    // si no tiene ya un stick conectado.
+    l.controller.onRolEquivocado = (dev, rol) {
+      final otro = rol == 'A' ? StickRole.adult : rol == 'B' ? StickRole.child : null;
+      if (otro == null || otro == role || _disposed) return;
+      final lo = _links[otro] ?? _create(otro);
+      if (!lo.connected) unawaited(lo.adopt(dev));
+      notifyListeners();
+    };
     _links[role] = l;
     return l;
   }

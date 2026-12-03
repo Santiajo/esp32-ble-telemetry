@@ -272,6 +272,27 @@ class EspDeviceController extends ChangeNotifier {
     _log('Desconectado de ESP $etiqueta manualmente.');
   }
 
+  /// Se llama cuando un stick conectado aquí dice que su rol es otro ([rol]): este
+  /// controlador lo suelta y olvida su MAC; quien escuche puede tomarlo para su rol.
+  void Function(BluetoothDevice dispositivo, String rol)? onRolEquivocado;
+  bool _soltando = false;
+
+  Future<void> _soltarPorRol(String rol) async {
+    _soltando = true;
+    final dev = _dispositivo;
+    _log('ESP $etiqueta: el stick conectado es del rol $rol. Se suelta y se olvida su MAC.');
+    try {
+      await desconectar();
+      await StorageService.borrarMac(etiqueta);
+      _macGuardada = null;
+      _dispositivo = null;
+      _actualizarEstado(EstadoConexion.sinVincular);
+      if (dev != null) onRolEquivocado?.call(dev, rol);
+    } finally {
+      _soltando = false;
+    }
+  }
+
   /// Procesa fragmentos de bytes BLE recibidos por notificación UART.
   void _procesarChunkBytes(List<int> bytes) {
     if (bytes.isEmpty) return;
@@ -289,6 +310,15 @@ class EspDeviceController extends ChangeNotifier {
       _bufferStream = _bufferStream.substring(salto + 1);
 
       if (linea.isEmpty) continue;
+
+      // El stick dice su rol (firmware Epu desde el 02-12-2026): `rol,A` o `rol,B`.
+      // La MAC guardada no basta: si una placa cambia de rol (se rearmó el stick), la
+      // app la reconectaba en el lugar equivocado sin enterarse.
+      if (linea.startsWith('rol,')) {
+        final rol = linea.substring(4).trim();
+        if (rol.isNotEmpty && rol != etiqueta && !_soltando) unawaited(_soltarPorRol(rol));
+        continue;
+      }
 
       // Balancín: protocolo v2 "v2,t_ms,ax,ay,az,gx,gy,gz" (ver docs/PLAN_BALANCIN.md §3).
       if (ImuFrameParser.isV2(linea)) {
