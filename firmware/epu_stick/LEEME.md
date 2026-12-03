@@ -6,8 +6,10 @@ Un solo archivo, `main.py`, sirve para todos los sticks. Al arrancar, cada placa
 |---|---|---|---|
 | **P2** (grande, adulto) | Epu - adulto | CS 5 · SCK 4 · MISO 6 · MOSI 10 | GPIO21 (D6) |
 | **P1** (chico, niño) | Epu - niño | CS 5 · SCK 6 · MISO 7 · MOSI 10 | GPIO21 (D6) |
-| **Final adulto** (placa `ac276e834208`, desde el 30-11) | Epu - adulto | CS 5 · SCK 6 · MISO 7 · MOSI 10 | GPIO21 (D6) |
-| **Final niño** (placa `e072a11c9aa8`, desde el 01-12) | Epu - niño | CS 5 · SCK 6 · MISO 7 · MOSI 10 | GPIO21 (D6) |
+| **Final adulto** (placa `e072a11c9aa8`) | Epu - adulto | CS 5 · SCK 6 · MISO 7 · MOSI 10 | GPIO21 (D6) |
+| **Final niño** (placa `ac276e834208`) | Epu - niño | CS 5 · SCK 6 · MISO 7 · MOSI 10 | GPIO21 (D6) |
+
+Roles desde el 02-12, cuando Simón rearmó los sticks (antes estaban al revés).
 
 Los sticks finales reemplazan a la P1 y la P2: no usar un final y uno viejo del mismo rol a la vez, porque se anunciarían con el mismo nombre. Con el programa corriendo, los finales (igual que la P1) no dejan que el PC les escriba: hay que reinstalar MicroPython (ver más abajo).
 
@@ -32,7 +34,7 @@ No hay que editar nada: el firmware detecta cuál de los dos cableados responde.
 Al reiniciar, la consola de Thonny debería mostrar:
 
 ```
-[PLACA] Final niño (e072a11c9aa8) · rol B · Epu - niño
+[PLACA] Final niño (ac276e834208) · rol B · Epu - niño
 [SPI] WHO_AM_I = 0xFF (CS 5, SCK 4, MISO 6, MOSI 10)     ← cableado de la P2: en las otras da 0x00 o 0xFF, es normal
 [SPI] WHO_AM_I = 0x47 (CS 5, SCK 6, MISO 7, MOSI 10)     ← 0x47 = el sensor responde
 [ICM] OK por SPI 1 MHz
