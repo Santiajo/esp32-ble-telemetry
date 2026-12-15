@@ -284,3 +284,8 @@ Joaquín entregó la versión 0.3 de su paquete (`reference/epu_eco_flutter`, co
 - **Rol:** el stick manda `rol,A|B` al conectarse y cada 2 s; la app (`EspDeviceController._soltarPorRol` + `StickHub`) suelta al stick guardado en el rol equivocado, olvida esa MAC y lo adopta en el rol correcto. Antes, una placa que cambiaba de rol se reconectaba por MAC en el lugar equivocado.
 - **Roles actuales:** `ac276e834208` = niño, `e072a11c9aa8` = adulto (rearmado de Simón).
 - Probado: el niño partió dormido (interruptor apagado), al encender se conectó y la app lo tomó como niño. Falta probar el adulto con el firmware nuevo.
+
+## 15. X para salir del nivel (15-12-2026, 2.1.0-dev.17)
+
+- Pedida por Joaquín: antes había que cerrar la app para volver al selector. X translúcida de 44 px arriba a la derecha en la pantalla de juego, también durante «Quién va en cada lado»; «volver» de Android hace lo mismo. Vuelve directo a «elegir nivel», sin confirmar; no registra sesión ni nivel completado. Pruebas en `test/epu/salir_nivel_test.dart`. **Falta verla en el teléfono.**
+- **Niveles 5 a 7:** hoy corren la simulación (`MotorEco.soporta`). Reglas enviadas a Joaquín para confirmar antes de programarlas.

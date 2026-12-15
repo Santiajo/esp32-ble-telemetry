@@ -1,8 +1,11 @@
+import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../audio/sonidos.dart';
 import '../datos/niveles.dart';
 import '../estado/estado_eco.dart';
 import '../juego/estado_juego.dart';
@@ -17,7 +20,8 @@ import '../widgets/reloj.dart';
 
 /// Eco · descubrir la melodía (EcoJuego.dc.html).
 ///
-/// Fondo oscuro, sin textos ni botones: el teléfono va dentro del eje.
+/// Fondo oscuro y sin textos: el teléfono va dentro del eje. El único botón es
+/// la X para salir del nivel (pedida por Joaquín, 15-12-2026).
 ///
 /// Antes de empezar se muestran 5 s «Quién va en cada lado»
 /// ([LadosDeCadaUno]): arriba, junto a la cámara, el niño; abajo, el adulto.
@@ -103,6 +107,15 @@ class _PantallaEcoJuegoState extends State<PantallaEcoJuego> {
     _real?.iniciar(); // los sticks se leen recién aquí (CAMBIOS 0.3)
   }
 
+  /// La X (o «volver» de Android): deja el nivel a medias y vuelve a «elegir
+  /// nivel». No cuenta como sesión ni como nivel completado.
+  void _salir() {
+    if (!mounted) return;
+    // La simulación no corta el sonido al detenerse; el juego real sí.
+    unawaited(EpuSonidos.instancia.detener());
+    EpuNavegacion.volverA(context, Pantalla.elegirNivel);
+  }
+
   @override
   void dispose() {
     _sim?.detener();
@@ -114,9 +127,12 @@ class _PantallaEcoJuegoState extends State<PantallaEcoJuego> {
 
   @override
   Widget build(BuildContext context) {
-    // Sin salida: en el prototipo esta pantalla no tiene «Atrás".
+    // «Volver» de Android hace lo mismo que la X.
     return PopScope(
       canPop: false,
+      onPopInvokedWithResult: (hecho, _) {
+        if (!hecho) _salir();
+      },
       child: ColoredBox(
         color: EpuColores.noche,
         child: LayoutBuilder(
@@ -129,8 +145,54 @@ class _PantallaEcoJuegoState extends State<PantallaEcoJuego> {
                 ),
               ),
               if (_lados) Positioned.fill(child: LadosDeCadaUno(alTerminar: _empezar)),
+              Positioned(
+                top: 0,
+                right: 0,
+                child: SafeArea(
+                  minimum: const EdgeInsets.all(14),
+                  child: _BotonSalir(alTocar: _salir),
+                ),
+              ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// X para salir del nivel: círculo de 44 px como los demás botones de la app,
+/// pero translúcido para no competir con las luces del juego.
+class _BotonSalir extends StatelessWidget {
+  const _BotonSalir({required this.alTocar});
+
+  final VoidCallback alTocar;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget barra(double grados) => Transform.rotate(
+          angle: grados * math.pi / 180,
+          child: Container(
+            width: 18,
+            height: 2.5,
+            decoration: BoxDecoration(
+              color: EpuColores.blanco.withValues(alpha: .85),
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        );
+    return Semantics(
+      button: true,
+      label: 'Salir del nivel',
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: alTocar,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(color: EpuColores.blanco.withValues(alpha: .16), shape: BoxShape.circle),
+          child: Stack(alignment: Alignment.center, children: [barra(45), barra(-45)]),
         ),
       ),
     );
