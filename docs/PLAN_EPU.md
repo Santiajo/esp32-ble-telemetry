@@ -301,3 +301,14 @@ Reglas confirmadas por Joaquín el 15-12. **El 5 y el 6 se juegan con los sticks
 - **Ajustes** en `AjustesEco` (`giroMin`, `giroElegirGrados`, `giroJuntosGrados`, `giroGraciaMs`, `giroPistaMs`).
 - **Para probar sin sticks:** `--dart-define=EPU_ROBOTS=true` (dos `JugadorRobot` juegan con el motor real).
 - **Falta probar con los sticks:** los valores del giro salen de la animación, no de manos reales.
+- **Probado en el emulador (15-12, dev.20 con `EPU_ROBOTS`):** niveles 5 y 6 completos hasta el recuerdo; en el 6 la franja se enciende recién cuando el adulto vuelve al centro; nivel 7 con la simulación. «¿Salir del nivel?» congela el juego y la simulación (1 min abierta), esconde la X, «volver» la cierra y «Salir» no marca el nivel.
+
+### Emulador de Android (para trabajar sin el celular)
+
+AVD `epu`: Android 15, 720 × 1600 a 280 dpi, como el moto g34. No tiene los sticks: usar la versión con robots.
+
+1. Encender: `& "$env:LOCALAPPDATA\Android\Sdk\emulator\emulator.exe" -avd epu`
+2. Instalar: `adb -s emulator-5554 install -r <apk>`
+3. Apagar: cerrar la ventana o `adb -s emulator-5554 emu kill`
+
+La X queda en (657, 171) en las capturas del emulador (la cámara simulada baja la barra de estado).
