@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:esp32_ble_telemetry/epu/datos/niveles.dart';
 import 'package:esp32_ble_telemetry/epu/juego/estado_juego.dart';
+import 'package:esp32_ble_telemetry/epu_app/jugador_robot.dart';
 import 'package:esp32_ble_telemetry/epu_app/motor_eco.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -37,6 +40,23 @@ class Juego {
     }
   }
 
+  double _angA = -90, _angN = -90;
+
+  /// Giran [ms] a [gradosPorSegundo]: sentido +1 como el reloj visto en la
+  /// pantalla, −1 al revés, null = quieto en el centro.
+  void girar(int ms, {int? adulto, int? nino, double gradosPorSegundo = 180}) {
+    Vuelco v(double ang, double signo) {
+      final q = ang * math.pi / 180;
+      return (lateral: signo * 30 * math.cos(q), frontal: signo * 30 * math.sin(q));
+    }
+
+    for (var x = 0; x < ms; x += 20) {
+      _angA += (adulto ?? 0) * gradosPorSegundo / 50;
+      _angN += (nino ?? 0) * gradosPorSegundo / 50;
+      durante(20, adulto: adulto == null ? centro : v(_angA, 1), nino: nino == null ? centro : v(_angN, -1));
+    }
+  }
+
   /// Un paso completo: el guía va, el que sigue responde, se sostienen y vuelven.
   void paso({required Vuelco adulto, required Vuelco nino, bool guiaAdulto = true, int sostener = 400}) {
     durante(200);
@@ -69,11 +89,6 @@ void main() {
       expect(d.actualizar(27, -25), Borde.frente);
       expect(d.actualizar(32, -25), Borde.derecha);
     });
-  });
-
-  test('niveles 1 a 4 los juega el motor; 5 a 7 siguen simulados', () {
-    expect([for (var i = 1; i <= 7; i++) MotorEco.soporta(NivelEco.de(i))],
-        [true, true, true, true, false, false, false]);
   });
 
   test('bordes que puede elegir el guía en cada nivel', () {
@@ -227,5 +242,197 @@ void main() {
     j.durante(1600);
     expect(j.estado.acierto, isFalse);
     expect(j.estado.lucesVisibles, isTrue);
+  });
+
+  group('nivel 5 · Giro (guía el niño)', () {
+    test('media vuelta del niño elige el sentido; una vuelta juntos acierta', () {
+      final j = Juego(5);
+      j.durante(200);
+      expect(j.estado.parpadea, Guia.nino);
+      j.girar(900, nino: 1); // 162°: todavía no
+      expect(j.motor.sentido, isNull);
+      j.girar(300, nino: 1);
+      expect(j.motor.sentido, 1);
+      expect(j.estado.parpadea, isNull);
+      // El niño solo puede seguir girando todo lo que quiera: falta el adulto.
+      j.girar(3000, nino: 1);
+      expect(j.trozos, isEmpty);
+      j.girar(1800, nino: 1, adulto: 1); // se suma: 324° juntos como mucho
+      expect(j.trozos, isEmpty);
+      j.girar(800, nino: 1, adulto: 1);
+      expect(j.trozos, [0]);
+      expect(j.motor.pasosJugados, ['G:+']);
+    });
+
+    test('girar al revés del niño no cuenta', () {
+      final j = Juego(5);
+      j.girar(1200, nino: -1);
+      expect(j.motor.sentido, -1);
+      j.girar(5000, nino: -1, adulto: 1);
+      expect(j.trozos, isEmpty);
+      j.girar(2800, nino: -1, adulto: -1);
+      expect(j.trozos, [0]);
+      expect(j.motor.pasosJugados, ['G:-']);
+    });
+
+    test('si para el que sigue, la vuelta queda en pausa y se retoma', () {
+      final j = Juego(5);
+      j.girar(1200, nino: 1);
+      j.girar(1500, nino: 1, adulto: 1);
+      j.girar(3000, nino: 1); // el adulto descansa
+      expect(j.trozos, isEmpty);
+      expect(j.motor.sentido, 1);
+      j.girar(1500, nino: 1, adulto: 1);
+      expect(j.trozos, [0]);
+    });
+
+    test('si para el guía 1,5 s, vuelve a elegir', () {
+      final j = Juego(5);
+      j.girar(1200, nino: 1);
+      expect(j.motor.sentido, 1);
+      j.girar(2500, adulto: 1);
+      expect(j.motor.sentido, isNull);
+      expect(j.estado.parpadea, Guia.nino);
+      j.girar(1200, nino: -1);
+      expect(j.motor.sentido, -1);
+    });
+
+    test('ir y volver de un borde a otro no es girar', () {
+      final j = Juego(5);
+      for (var i = 0; i < 10; i++) {
+        j.durante(300, nino: adelante);
+        j.durante(300, nino: derecha);
+      }
+      for (var i = 0; i < 10; i++) {
+        j.durante(300, nino: adelante);
+        j.durante(300, nino: atras);
+      }
+      expect(j.motor.sentido, isNull);
+    });
+
+    test('un círculo lento (8 s por vuelta) y otro rápido (1 s) también sirven', () {
+      for (final v in [45.0, 360.0]) {
+        final j = Juego(5);
+        j.girar((360000 / v).round(), nino: 1, gradosPorSegundo: v);
+        j.girar((540000 / v).round(), nino: 1, adulto: 1, gradosPorSegundo: v);
+        expect(j.trozos, isNotEmpty, reason: '$v °/s');
+      }
+    });
+
+    test('las luces van por el círculo, hacia donde apunta cada stick', () {
+      final j = Juego(5);
+      j.durante(200, adulto: derecha, nino: adelante);
+      expect(j.estado.giro, isTrue);
+      expect(j.estado.adulto, EstadoJuegoEco.enCirculo(0, true));
+      // Adelante del niño, que está enfrente = abajo en la pantalla.
+      expect((j.estado.nino - EstadoJuegoEco.enCirculo(90, false)).distance, lessThan(.01));
+    });
+  });
+
+  group('nivel 6 · Eco por turnos (guía el adulto)', () {
+    test('la franja se enciende cuando el adulto volvió al centro, y el niño repite', () {
+      final j = Juego(6);
+      j.durante(200);
+      j.durante(600, adulto: izquierda);
+      expect(j.motor.elegido, Borde.izquierda);
+      expect(j.estado.pistas, isEmpty);
+      expect(j.estado.parpadea, isNull);
+      j.durante(200);
+      expect(j.estado.pistas, {Borde.izquierda: ColorPista.nino});
+      j.durante(400, nino: derecha); // derecha del niño = izquierda de la pantalla
+      expect(j.trozos, [0]);
+      expect(j.motor.pasosJugados, ['E:L']);
+    });
+
+    test('moverse junto con el adulto no cuenta: hay que salir y repetir', () {
+      final j = Juego(6);
+      j.durante(200);
+      j.durante(600, adulto: adelante, nino: atras);
+      j.durante(2000, nino: atras); // el adulto volvió y el niño sigue ahí
+      expect(j.trozos, isEmpty);
+      j.durante(300);
+      j.durante(400, nino: atras);
+      expect(j.trozos, [0]);
+    });
+
+    test('otro borde no suena y puede corregir', () {
+      final j = Juego(6);
+      j.durante(200);
+      j.durante(600, adulto: adelante);
+      j.durante(200);
+      j.durante(1000, nino: adelante);
+      expect(j.trozos, isEmpty);
+      j.durante(400, nino: atras);
+      expect(j.trozos, [0]);
+    });
+
+    test('se puede elegir cualquiera de los 4 bordes', () {
+      expect(Juego(6).motor.permitidos, Borde.values.toSet());
+    });
+  });
+
+  group('nivel 7 · Mezcla', () {
+    test('cada trozo con su movimiento; el último lo guía el niño', () {
+      final j = Juego(7);
+      j.paso(adulto: adelante, nino: atras); // juntos: mismo borde de la pantalla
+      expect(j.trozos, [0]);
+      j.paso(adulto: derecha, nino: derecha); // contrarios
+      expect(j.trozos, [0, 1]);
+      expect(j.estado.parpadea, Guia.adulto);
+      j.girar(1200, adulto: -1); // giro
+      j.girar(2800, adulto: -1, nino: -1);
+      expect(j.trozos, [0, 1, 2]);
+      j.durante(1600);
+      expect(j.estado.giro, isFalse);
+      j.paso(adulto: atras, nino: atras); // contrarios
+      expect(j.trozos, [0, 1, 2, 3]);
+      j.durante(200); // eco
+      j.durante(400, adulto: izquierda);
+      j.durante(300);
+      j.durante(400, nino: derecha);
+      expect(j.trozos, [0, 1, 2, 3, 4]);
+      j.durante(1600);
+      expect(j.estado.parpadea, Guia.nino);
+      j.durante(300, nino: adelante);
+      expect(j.motor.elegido, Borde.atras);
+      expect(j.estado.pistas, {Borde.atras: ColorPista.adulto});
+      j.durante(400, nino: adelante, adulto: atras);
+      expect(j.trozos, [0, 1, 2, 3, 4, 5]);
+      expect(j.motor.pasosJugados, ['S:F', 'O:R', 'G:-', 'O:B', 'E:L', 'Q:B']);
+      j.durante(15000);
+      expect(j.terminado, isTrue);
+    });
+
+    test('si toca girar y el adulto no gira, a los 4 s su luz da vueltas sola', () {
+      final j = Juego(7);
+      j.paso(adulto: adelante, nino: atras);
+      j.paso(adulto: derecha, nino: derecha);
+      j.durante(2000, adulto: adelante); // prueba con un borde, como en los otros
+      expect(j.estado.adulto, EstadoJuegoEco.enCirculo(-90, true));
+      j.durante(2500, adulto: adelante);
+      final vistas = <Object>{};
+      for (var i = 0; i < 10; i++) {
+        j.durante(230, adulto: adelante);
+        vistas.add(j.estado.adulto);
+      }
+      expect(vistas.length, greaterThanOrEqualTo(8));
+      expect(j.motor.sentido, isNull);
+      // Cuando empieza a girar, la luz vuelve a ser la suya y el giro cuenta.
+      j.girar(1300, adulto: 1);
+      expect(j.motor.sentido, 1);
+    });
+  });
+
+  test('dos robots terminan los 7 niveles con las reglas reales', () {
+    for (var n = 1; n <= 7; n++) {
+      final j = Juego(n);
+      final a = JugadorRobot(adulto: true), c = JugadorRobot(adulto: false);
+      while (!j.terminado && j.t < 180000) {
+        j.durante(20, adulto: a.vuelco(j.motor, j.t), nino: c.vuelco(j.motor, j.t));
+      }
+      expect(j.terminado, isTrue, reason: 'nivel $n');
+      expect(j.trozos, [for (var i = 0; i < NivelEco.de(n).trozos; i++) i], reason: 'nivel $n');
+      expect([for (final p in j.motor.pasosJugados) p[0]], [for (final p in NivelEco.de(n).pasos) p[0]]);
+    }
   });
 }

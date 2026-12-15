@@ -13,8 +13,10 @@ import '../juego/fuente_sticks.dart';
 import '../juego/simulacion_eco.dart';
 import '../navegacion/rutas.dart';
 import '../tema/colores.dart';
+import '../tema/textos.dart';
 import '../util/css.dart';
 import '../util/degradados.dart';
+import '../widgets/comunes.dart';
 import '../widgets/lados_de_cada_uno.dart';
 import '../widgets/reloj.dart';
 
@@ -76,6 +78,7 @@ class _PantallaEcoJuegoState extends State<PantallaEcoJuego> {
     final nivel = NivelEco.de(global.nivel);
     void alTerminar() {
       if (!mounted) return;
+      _preguntando = false; // la simulación no se pausa: pudo terminar con la pregunta abierta
       // La pantalla de juego queda debajo del recuerdo: se restauran las
       // barras del sistema aquí y no recién al cerrarla.
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -103,12 +106,40 @@ class _PantallaEcoJuegoState extends State<PantallaEcoJuego> {
   void _empezar() {
     if (!mounted) return;
     setState(() => _lados = false);
+    if (_preguntando) {
+      _empezarAlSeguir = true;
+      return;
+    }
     _sim?.iniciar();
     _real?.iniciar(); // los sticks se leen recién aquí (CAMBIOS 0.3)
   }
 
-  /// La X (o «volver» de Android): deja el nivel a medias y vuelve a «elegir
-  /// nivel». No cuenta como sesión ni como nivel completado.
+  /// `true` mientras se pregunta si quieren salir (el juego queda en pausa).
+  bool _preguntando = false;
+
+  /// Los 5 s de los lados terminaron con la pregunta abierta: falta arrancar.
+  bool _empezarAlSeguir = false;
+
+  /// La X (o «volver» de Android) pregunta antes de salir (Joaquín, 15-12-2026).
+  void _preguntar() {
+    if (!mounted || _preguntando) return;
+    _real?.pausar();
+    setState(() => _preguntando = true);
+  }
+
+  void _seguir() {
+    if (!mounted || !_preguntando) return;
+    setState(() => _preguntando = false);
+    if (_empezarAlSeguir) {
+      _empezarAlSeguir = false;
+      _empezar();
+    } else {
+      _real?.reanudar();
+    }
+  }
+
+  /// Deja el nivel a medias y vuelve a «elegir nivel». No cuenta como sesión ni
+  /// como nivel completado.
   void _salir() {
     if (!mounted) return;
     // La simulación no corta el sonido al detenerse; el juego real sí.
@@ -127,11 +158,11 @@ class _PantallaEcoJuegoState extends State<PantallaEcoJuego> {
 
   @override
   Widget build(BuildContext context) {
-    // «Volver» de Android hace lo mismo que la X.
+    // «Volver» de Android hace lo mismo que la X; con la pregunta abierta, la cierra.
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (hecho, _) {
-        if (!hecho) _salir();
+        if (!hecho) _preguntando ? _seguir() : _preguntar();
       },
       child: ColoredBox(
         color: EpuColores.noche,
@@ -150,10 +181,80 @@ class _PantallaEcoJuegoState extends State<PantallaEcoJuego> {
                 right: 0,
                 child: SafeArea(
                   minimum: const EdgeInsets.all(14),
-                  child: _BotonSalir(alTocar: _salir),
+                  child: _BotonSalir(alTocar: _preguntar),
                 ),
               ),
+              if (_preguntando)
+                Positioned.fill(child: _PreguntaSalir(alSeguir: _seguir, alSalir: _salir)),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// «¿Salir del nivel?»: tarjeta clara sobre un velo oscuro, con los botones del
+/// resto de la app. Tocar fuera de la tarjeta es seguir jugando.
+class _PreguntaSalir extends StatelessWidget {
+  const _PreguntaSalir({required this.alSeguir, required this.alSalir});
+
+  final VoidCallback alSeguir, alSalir;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      scopesRoute: true,
+      namesRoute: true,
+      explicitChildNodes: true,
+      label: 'Salir del nivel',
+      child: GestureDetector(
+        onTap: alSeguir,
+        behavior: HitTestBehavior.opaque,
+        child: ColoredBox(
+          color: EpuColores.noche.withValues(alpha: .72),
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(22),
+              child: GestureDetector(
+                onTap: () {}, // los toques en la tarjeta no la cierran
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 346),
+                  padding: const EdgeInsets.fromLTRB(22, 26, 22, 22),
+                  decoration: BoxDecoration(color: EpuColores.fondo, borderRadius: BorderRadius.circular(28)),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('¿Salir del nivel?', style: EpuTextos.tituloAviso, textAlign: TextAlign.center),
+                      const SizedBox(height: 8),
+                      Text('Lo que llevan de este nivel no se guarda.',
+                          style: EpuTextos.cuerpo, textAlign: TextAlign.center),
+                      const SizedBox(height: 22),
+                      BotonPrincipal(texto: 'Seguir jugando', alTocar: alSeguir),
+                      const SizedBox(height: 10),
+                      Semantics(
+                        button: true,
+                        child: GestureDetector(
+                          onTap: alSalir,
+                          behavior: HitTestBehavior.opaque,
+                          child: Container(
+                            width: double.infinity,
+                            constraints: const BoxConstraints(minHeight: 58),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: EpuColores.blanco,
+                              border: Border.all(color: EpuColores.stickSinSenal, width: 1.5),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Text('Salir', style: EpuTextos.botonGrande.copyWith(color: EpuColores.tinta)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),

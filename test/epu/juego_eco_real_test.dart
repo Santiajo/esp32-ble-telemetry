@@ -87,4 +87,18 @@ void main() {
     juego.detener();
     expect(fuente.luces[Stick.grande], LuzStick.normal);
   });
+
+  test('en pausa (¿Salir del nivel?) un stick sin datos no cuenta como perdido', () {
+    fuente
+      ..mandar(Stick.grande)
+      ..mandar(Stick.pequeno);
+    avanzar(50);
+    juego.pausar();
+    ahora = ahora.add(const Duration(seconds: 30));
+    juego.reanudar();
+    avanzar(1000);
+    expect(perdidos, isEmpty);
+    avanzar(1500); // al seguir, la alerta funciona como siempre
+    expect(perdidos, [Stick.grande]);
+  });
 }

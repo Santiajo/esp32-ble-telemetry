@@ -133,6 +133,10 @@ abstract class JuegoEco {
   void iniciar();
   void detener();
 
+  /// Congela el juego mientras se pregunta si quieren salir del nivel.
+  void pausar();
+  void reanudar();
+
   /// Los pasos que jugaron (`S:B`, `O:L`…) para dibujar el recuerdo; `null` si
   /// no se registran.
   List<String>? get pasosJugados;

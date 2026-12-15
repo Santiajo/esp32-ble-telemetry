@@ -44,7 +44,11 @@ class _EpuRootState extends State<EpuRoot> {
 
   /// Sin sticks: las pantallas usan los tiempos simulados de Joaquín
   /// (`--dart-define=EPU_SIMULADO=true`). No toca el Bluetooth.
-  static const bool simulado = bool.fromEnvironment('EPU_SIMULADO');
+  static const bool simulado = bool.fromEnvironment('EPU_SIMULADO') || robots;
+
+  /// Sin sticks, pero con las reglas reales: dos robots juegan cada nivel con
+  /// `MotorEco` (`--dart-define=EPU_ROBOTS=true`).
+  static const bool robots = bool.fromEnvironment('EPU_ROBOTS');
 
   /// «Tu archivo» lleno de ejemplo (`EstadoEco.demoLleno`) para revisar vistas.
   /// No se guarda nada (`--dart-define=EPU_DEMO=true`).
@@ -65,10 +69,16 @@ class _EpuRootState extends State<EpuRoot> {
   void initState() {
     super.initState();
     EpuSticks.alMantenerLogo = _abrirBanco;
-    if (!simulado) {
-      EpuSticks.fuente = _fuente;
-      EpuSticks.crearJuego = (nivel, estado, alTerminar) =>
-          JuegoEcoReal.para(_fuente, nivel, estado, alTerminar, alPerderStick: _mostrarPerdida);
+    if (!simulado) EpuSticks.fuente = _fuente;
+    if (!simulado || robots) {
+      EpuSticks.crearJuego = (nivel, estado, alTerminar) => JuegoEcoReal(
+            fuente: EpuSticks.fuente,
+            nivel: nivel,
+            estado: estado,
+            alTerminar: alTerminar,
+            alPerderStick: _mostrarPerdida,
+            robots: robots,
+          );
     }
     if (FuenteSticksBle.registrar) _registro = _fuente.lecturas.listen((_) {});
     unawaited(_iniciar());

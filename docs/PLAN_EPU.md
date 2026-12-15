@@ -287,5 +287,17 @@ Joaquín entregó la versión 0.3 de su paquete (`reference/epu_eco_flutter`, co
 
 ## 15. X para salir del nivel (15-12-2026, 2.1.0-dev.17)
 
-- Pedida por Joaquín: antes había que cerrar la app para volver al selector. X translúcida de 44 px arriba a la derecha en la pantalla de juego, también durante «Quién va en cada lado»; «volver» de Android hace lo mismo. Vuelve directo a «elegir nivel», sin confirmar; no registra sesión ni nivel completado. Pruebas en `test/epu/salir_nivel_test.dart`. **Falta verla en el teléfono.**
-- **Niveles 5 a 7:** hoy corren la simulación (`MotorEco.soporta`). Reglas enviadas a Joaquín para confirmar antes de programarlas.
+- Pedida por Joaquín: antes había que cerrar la app para volver al selector. X translúcida de 44 px arriba a la derecha en la pantalla de juego, también durante «Quién va en cada lado»; «volver» de Android hace lo mismo. **Pregunta antes de salir** («¿Salir del nivel?», dev.18), con el juego en pausa; no registra sesión ni nivel completado. Pruebas en `test/epu/salir_nivel_test.dart`. **Falta verla en el teléfono.**
+- **Niveles 5 a 7:** hechos en dev.18 (§16).
+
+## 16. Niveles 5, 6 y 7 con los sticks (15-12-2026, 2.1.0-dev.18)
+
+Reglas confirmadas por Joaquín el 15-12. `MotorEco` juega los 7 niveles; la simulación queda solo para `EPU_SIMULADO`.
+
+- **5 · Giro (guía el niño):** media vuelta (180°) elige el sentido; después cuentan los grados que avanzan mientras **los dos** giran hacia ese lado, hasta una vuelta (360°). Si para el que sigue, la vuelta queda en pausa; si para el guía 1,5 s, vuelve a elegir. `DetectorGiro` mide el ángulo del vuelco (mínimo 15°) y las luces van por el círculo.
+- **6 · Eco (guía el adulto):** va a un borde y vuelve al centro; recién ahí se enciende la franja y el niño repite. Si se movió junto con el adulto no cuenta: tiene que salir del borde y volver a ir.
+- **7 · Mezcla:** orden fijo de la partitura; en el último trozo guía el niño.
+- **Propuesta sin confirmar (nivel 7):** si toca girar y el adulto no gira en 4 s, su luz da vueltas sola como pista. Joaquín no respondió esa duda.
+- **Ajustes** en `AjustesEco` (`giroMin`, `giroElegirGrados`, `giroJuntosGrados`, `giroGraciaMs`, `giroPistaMs`).
+- **Para probar sin sticks:** `--dart-define=EPU_ROBOTS=true` (dos `JugadorRobot` juegan con el motor real).
+- **Falta probar con los sticks:** los valores del giro salen de la animación, no de manos reales.

@@ -9,11 +9,15 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _JuegoFalso implements JuegoEco {
-  int iniciado = 0, detenido = 0;
+  int iniciado = 0, detenido = 0, pausado = 0, reanudado = 0;
   @override
   void iniciar() => iniciado++;
   @override
   void detener() => detenido++;
+  @override
+  void pausar() => pausado++;
+  @override
+  void reanudar() => reanudado++;
   @override
   List<String>? get pasosJugados => null;
 }
@@ -50,33 +54,67 @@ void main() {
     expect(estado.completado(1), isFalse);
   }
 
-  testWidgets('la X sale en medio del nivel y vuelve al selector', (t) async {
+  Future<void> tocar(WidgetTester t, Finder f) async {
+    await t.tap(f);
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+  }
+
+  final pregunta = find.text('¿Salir del nivel?');
+
+  testWidgets('la X pregunta con el juego en pausa; «Salir» vuelve al selector', (t) async {
     await abrirJuego(t);
     await t.pump(const Duration(seconds: 6)); // pasan «Quién va en cada lado»
     await t.pump();
     expect(juego.iniciado, 1);
-    await t.tap(x());
-    await t.pump();
-    await t.pump(const Duration(seconds: 1));
+    await tocar(t, x());
+    expect(pregunta, findsOneWidget);
+    expect(juego.pausado, 1);
+    expect(find.byType(PantallaEcoJuego), findsOneWidget);
+    await tocar(t, find.text('Salir'));
     enElSelectorSinGuardarNada();
   });
 
-  testWidgets('la X también sirve durante «Quién va en cada lado»: el juego no arranca', (t) async {
+  testWidgets('«Seguir jugando» cierra la pregunta y reanuda', (t) async {
+    await abrirJuego(t);
+    await t.pump(const Duration(seconds: 6));
+    await tocar(t, x());
+    await tocar(t, find.text('Seguir jugando'));
+    expect(pregunta, findsNothing);
+    expect(juego.reanudado, 1);
+    expect(juego.detenido, 0);
+  });
+
+  testWidgets('durante «Quién va en cada lado» el juego espera la respuesta para partir', (t) async {
     await abrirJuego(t);
     await t.pump(const Duration(seconds: 2));
-    await t.tap(x());
+    await tocar(t, x());
+    await t.pump(const Duration(seconds: 6)); // terminan los lados con la pregunta abierta
     await t.pump();
+    expect(juego.iniciado, 0);
+    await tocar(t, find.text('Seguir jugando'));
+    expect(juego.iniciado, 1);
+  });
+
+  testWidgets('salir durante «Quién va en cada lado»: el juego no parte nunca', (t) async {
+    await abrirJuego(t);
+    await t.pump(const Duration(seconds: 2));
+    await tocar(t, x());
+    await tocar(t, find.text('Salir'));
     await t.pump(const Duration(seconds: 6));
     expect(juego.iniciado, 0);
     enElSelectorSinGuardarNada();
   });
 
-  testWidgets('«volver» de Android hace lo mismo que la X', (t) async {
+  testWidgets('«volver» de Android abre la pregunta y, abierta, la cierra', (t) async {
     await abrirJuego(t);
     await t.pump(const Duration(seconds: 6));
     await t.binding.handlePopRoute();
     await t.pump();
-    await t.pump(const Duration(seconds: 1));
-    enElSelectorSinGuardarNada();
+    expect(pregunta, findsOneWidget);
+    await t.binding.handlePopRoute();
+    await t.pump();
+    expect(pregunta, findsNothing);
+    expect(find.byType(PantallaEcoJuego), findsOneWidget);
   });
 }
