@@ -71,7 +71,9 @@ class _EpuRootState extends State<EpuRoot> {
     EpuSticks.alMantenerLogo = _abrirBanco;
     if (!simulado) EpuSticks.fuente = _fuente;
     if (!simulado || robots) {
-      EpuSticks.crearJuego = (nivel, estado, alTerminar) => JuegoEcoReal(
+      EpuSticks.crearJuego = (nivel, estado, alTerminar) => JuegoEcoReal.simulados.contains(nivel.id)
+          ? null // la pantalla usa la SimulacionEco de Joaquín
+          : JuegoEcoReal(
             fuente: EpuSticks.fuente,
             nivel: nivel,
             estado: estado,

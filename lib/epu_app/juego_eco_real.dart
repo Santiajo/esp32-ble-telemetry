@@ -34,6 +34,11 @@ class JuegoEcoReal implements JuegoEco {
           alTerminar: alTerminar,
         );
 
+  /// Niveles que se muestran con la simulación y no se juegan con los sticks. El 7
+  /// (mezcla) quedó así a pedido de Joaquín (15-12-2026): su dificultad se escapa de
+  /// lo contemplado. [MotorEco] sabe jugarlo; para activarlo basta sacarlo de aquí.
+  static const Set<int> simulados = {7};
+
   /// Juegan dos [JugadorRobot] en vez de los sticks (`EPU_ROBOTS`).
   final bool robots;
 

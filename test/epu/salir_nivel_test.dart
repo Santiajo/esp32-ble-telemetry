@@ -120,4 +120,23 @@ void main() {
     expect(pregunta, findsNothing);
     expect(find.byType(PantallaEcoJuego), findsOneWidget);
   });
+
+  testWidgets('la simulación (nivel 7) también queda en pausa y después termina', (t) async {
+    EpuSticks.crearJuego = (nivel, EstadoJuegoEco e, alTerminar) => null;
+    estado = EstadoEco(nivel: 7);
+    await abrirJuego(t);
+    await t.pump(const Duration(seconds: 8));
+    await tocar(t, x());
+    for (var i = 0; i < 120; i++) {
+      await t.pump(const Duration(seconds: 1));
+    }
+    expect(pregunta, findsOneWidget); // no pasó al recuerdo por detrás
+    expect(estado.sesiones, isEmpty);
+    await tocar(t, find.text('Seguir jugando'));
+    for (var i = 0; i < 120; i++) {
+      await t.pump(const Duration(seconds: 1));
+    }
+    expect(estado.sesiones.single.nivel, 7);
+    expect(estado.completado(7), isTrue);
+  });
 }

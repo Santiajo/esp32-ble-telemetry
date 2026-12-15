@@ -33,21 +33,60 @@ class SimulacionEco {
   final List<Timer> _timers = [];
   int _t = 0;
 
+  // Integración: guion completo, para poder pausarlo (¿Salir del nivel?).
+  final List<(int, void Function())> _guion = [];
+  int _hechos = 0;
+  final Stopwatch _corrido = Stopwatch();
+  bool _enPausa = false;
+
   void _at(int ms, void Function() fn) {
     _t += ms;
-    _timers.add(Timer(Duration(milliseconds: _t), fn));
+    _guion.add((_t, fn));
   }
 
-  void detener() {
+  /// Programa lo que falta del guion desde donde va.
+  void _programar() {
+    final van = _corrido.elapsedMilliseconds;
+    for (final (ms, fn) in _guion.skip(_hechos)) {
+      _timers.add(Timer(Duration(milliseconds: ms > van ? ms - van : 0), () {
+        _hechos++;
+        fn();
+      }));
+    }
+    _corrido.start();
+  }
+
+  void _cancelar() {
+    _corrido.stop();
     for (final t in _timers) {
       t.cancel();
     }
     _timers.clear();
   }
 
+  void pausar() {
+    if (_enPausa || _timers.isEmpty) return;
+    _enPausa = true;
+    _cancelar();
+  }
+
+  void reanudar() {
+    if (!_enPausa) return;
+    _enPausa = false;
+    _programar();
+  }
+
+  void detener() {
+    _cancelar();
+    _enPausa = false;
+  }
+
   void iniciar() {
     detener();
     _t = 0;
+    _guion.clear();
+    _hechos = 0;
+    _corrido.reset();
     final e = estado;
     final n = nivel.pasos.length;
     final guiaAdulto = nivel.guiaAdulto;
@@ -180,5 +219,6 @@ class SimulacionEco {
       _at(1600, () => e.cambiar(acierto: false));
     }
     _at(700, alTerminar);
+    _programar();
   }
 }

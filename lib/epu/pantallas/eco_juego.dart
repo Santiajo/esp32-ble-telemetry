@@ -78,7 +78,6 @@ class _PantallaEcoJuegoState extends State<PantallaEcoJuego> {
     final nivel = NivelEco.de(global.nivel);
     void alTerminar() {
       if (!mounted) return;
-      _preguntando = false; // la simulación no se pausa: pudo terminar con la pregunta abierta
       // La pantalla de juego queda debajo del recuerdo: se restauran las
       // barras del sistema aquí y no recién al cerrarla.
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -124,6 +123,7 @@ class _PantallaEcoJuegoState extends State<PantallaEcoJuego> {
   void _preguntar() {
     if (!mounted || _preguntando) return;
     _real?.pausar();
+    _sim?.pausar();
     setState(() => _preguntando = true);
   }
 
@@ -135,6 +135,7 @@ class _PantallaEcoJuegoState extends State<PantallaEcoJuego> {
       _empezar();
     } else {
       _real?.reanudar();
+      _sim?.reanudar();
     }
   }
 

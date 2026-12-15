@@ -292,11 +292,11 @@ Joaquín entregó la versión 0.3 de su paquete (`reference/epu_eco_flutter`, co
 
 ## 16. Niveles 5, 6 y 7 con los sticks (15-12-2026, 2.1.0-dev.18)
 
-Reglas confirmadas por Joaquín el 15-12. `MotorEco` juega los 7 niveles; la simulación queda solo para `EPU_SIMULADO`.
+Reglas confirmadas por Joaquín el 15-12. **El 5 y el 6 se juegan con los sticks; el 7 se queda con la simulación** (Joaquín, mismo día: su dificultad se escapa de lo contemplado). `MotorEco` sabe jugar los 7; para activar el 7 basta sacarlo de `JuegoEcoReal.simulados`. La simulación ahora se puede pausar (¿Salir del nivel?).
 
 - **5 · Giro (guía el niño):** media vuelta (180°) elige el sentido; después cuentan los grados que avanzan mientras **los dos** giran hacia ese lado, hasta una vuelta (360°). Si para el que sigue, la vuelta queda en pausa; si para el guía 1,5 s, vuelve a elegir. `DetectorGiro` mide el ángulo del vuelco (mínimo 15°) y las luces van por el círculo.
 - **6 · Eco (guía el adulto):** va a un borde y vuelve al centro; recién ahí se enciende la franja y el niño repite. Si se movió junto con el adulto no cuenta: tiene que salir del borde y volver a ir.
-- **7 · Mezcla:** orden fijo de la partitura; en el último trozo guía el niño.
+- **7 · Mezcla (programado, desactivado):** orden fijo de la partitura; en el último trozo guía el niño.
 - **Propuesta sin confirmar (nivel 7):** si toca girar y el adulto no gira en 4 s, su luz da vueltas sola como pista. Joaquín no respondió esa duda.
 - **Ajustes** en `AjustesEco` (`giroMin`, `giroElegirGrados`, `giroJuntosGrados`, `giroGraciaMs`, `giroPistaMs`).
 - **Para probar sin sticks:** `--dart-define=EPU_ROBOTS=true` (dos `JugadorRobot` juegan con el motor real).
