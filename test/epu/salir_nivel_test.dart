@@ -61,6 +61,7 @@ void main() {
   }
 
   final pregunta = find.text('¿Salir del nivel?');
+  final boton = find.byWidgetPredicate((w) => '${w.runtimeType}' == '_BotonSalir');
 
   testWidgets('la X pregunta con el juego en pausa; «Salir» vuelve al selector', (t) async {
     await abrirJuego(t);
@@ -69,6 +70,7 @@ void main() {
     expect(juego.iniciado, 1);
     await tocar(t, x());
     expect(pregunta, findsOneWidget);
+    expect(boton, findsNothing); // la X se esconde con la pregunta abierta
     expect(juego.pausado, 1);
     expect(find.byType(PantallaEcoJuego), findsOneWidget);
     await tocar(t, find.text('Salir'));
@@ -81,6 +83,7 @@ void main() {
     await tocar(t, x());
     await tocar(t, find.text('Seguir jugando'));
     expect(pregunta, findsNothing);
+    expect(boton, findsOneWidget);
     expect(juego.reanudado, 1);
     expect(juego.detenido, 0);
   });

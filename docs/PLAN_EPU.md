@@ -287,7 +287,7 @@ Joaquín entregó la versión 0.3 de su paquete (`reference/epu_eco_flutter`, co
 
 ## 15. X para salir del nivel (15-12-2026, 2.1.0-dev.17)
 
-- Pedida por Joaquín: antes había que cerrar la app para volver al selector. X translúcida de 44 px arriba a la derecha en la pantalla de juego, también durante «Quién va en cada lado»; «volver» de Android hace lo mismo. **Pregunta antes de salir** («¿Salir del nivel?», dev.18), con el juego en pausa; no registra sesión ni nivel completado. Pruebas en `test/epu/salir_nivel_test.dart`. **Falta verla en el teléfono.**
+- Pedida por Joaquín: antes había que cerrar la app para volver al selector. X translúcida de 44 px arriba a la derecha en la pantalla de juego, también durante «Quién va en cada lado»; «volver» de Android hace lo mismo. **Pregunta antes de salir** («¿Salir del nivel?», dev.18), con el juego en pausa y la X escondida mientras pregunta (dev.19); no registra sesión ni nivel completado. Pruebas en `test/epu/salir_nivel_test.dart`. **Falta verla en el teléfono.**
 - **Niveles 5 a 7:** hechos en dev.18 (§16).
 
 ## 16. Niveles 5, 6 y 7 con los sticks (15-12-2026, 2.1.0-dev.18)

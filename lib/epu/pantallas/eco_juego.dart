@@ -176,14 +176,16 @@ class _PantallaEcoJuegoState extends State<PantallaEcoJuego> {
                 ),
               ),
               if (_lados) Positioned.fill(child: LadosDeCadaUno(alTerminar: _empezar)),
-              Positioned(
-                top: 0,
-                right: 0,
-                child: SafeArea(
-                  minimum: const EdgeInsets.all(14),
-                  child: _BotonSalir(alTocar: _preguntar),
+              // Con la pregunta abierta la X no se ve (Joaquín, 15-12-2026).
+              if (!_preguntando)
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  child: SafeArea(
+                    minimum: const EdgeInsets.all(14),
+                    child: _BotonSalir(alTocar: _preguntar),
+                  ),
                 ),
-              ),
               if (_preguntando)
                 Positioned.fill(child: _PreguntaSalir(alSeguir: _seguir, alSalir: _salir)),
             ],
